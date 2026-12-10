@@ -1,0 +1,27 @@
+# secrets — kabhi commit nahi
+.env
+.env.*
+!.env.example
+
+# Rust
+/target/
+**/*.rs.bk
+
+# Node / extension
+node_modules/
+dist/
+extension/dist/
+bun.lockb
+
+# Android
+android/build/
+android/.gradle/
+android/local.properties
+*.apk
+*.aab
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.log

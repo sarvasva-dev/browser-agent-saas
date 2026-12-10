@@ -110,12 +110,21 @@ browser-agent-saas/
 
 #### Baaki environment checks (build se pehle)
 
-- [ ] `adb` PATH mein add (Android SDK platform-tools se) — Phase 2 ke liye
-- [ ] Android **emulator ya physical device** decide — WebView CDP debugging ke liye (Phase 2)
+- [ ] `adb` PATH mein add — binary present hai (`~/Android/Sdk/platform-tools/adb`), sirf PATH mein nahi hai. Fix (owner khud karega, `.zshrc`/`.bashrc` mein ya project `scripts/` se):
+  ```bash
+  export PATH="$HOME/Android/Sdk/platform-tools:$PATH"
+  adb --version   # verify
+  ```
+  Phase 2 gate (Android MVP) se pehle.
+- [ ] Android **emulator ya physical device** decide — WebView CDP debugging ke liye (Phase 2). Recommendation: emulator pehle (fast iteration), physical device real-user verification ke liye.
 - [ ] Chrome browser available confirm (Brave chal jayega, lekin `chrome.debugger` warning banner behavior Chrome par verify karna padega)
-- [ ] **PostgreSQL database + user banaya** is project ke liye (dev DB) — Phase 0 gate
+- [ ] **PostgreSQL database + user banaya** is project ke liye (dev DB) — Phase 0 gate. Steps (owner/admin karega, values `.env` mein jayengi, docs mein kabhi nahi):
+  ```sql
+  CREATE USER browser_agent WITH PASSWORD '<owner-dega>';
+  CREATE DATABASE browser_agent_dev OWNER browser_agent;
+  ```
 - [ ] **S3-compatible storage decide** — AWS S3 / MinIO (local dev ke liye MinIO easy) + bucket naming `tenantId/sessionId/stepId`
-- [ ] `.env` file banayi (keys owner dega): `DATABASE_URL`, `JWT_SECRET`, LLM key, S3 keys — **code mein kabhi hardcode nahi**
+- [ ] `.env` file banayi (keys owner dega): `DATABASE_URL`, `JWT_SECRET`, LLM key, S3 keys — **code mein kabhi hardcode nahi**. Template `.env.example` (values ke bina) repo mein hoga.
 
 ### 4. Architecture Lock-In (code se pehle)
 
@@ -129,11 +138,11 @@ browser-agent-saas/
 
 ### 5. Repo & Project Hygiene
 
-- [ ] **`git init` + first commit** — abhi project git repo **nahi** hai (check mein confirm hua: "not a git repository") — Phase 0 se pehle `git init` aur docs wala first commit
-- [ ] `.gitignore` — `node_modules/`, `.env`, `dist/`, Android `build/` + `.gradle/`, extension `dist/`
-- [ ] Folder structure same rakha hai — `extension/` · `android/` · `backend/` · `docs/` (README skeletons already present)
-- [ ] Koi purani/duplicate files nahi — sirf 5 READMEs + docs/ abhi tak
-- [ ] Rust: `cargo fmt/clippy/test` + rust-anything `spec check` hi verification gate honge Phase 0 se (bun scripts ab lagu nahi — backend Rust hai)
+- [x] **`git init` + first commit** — DONE 10 Dec 2026 (commit `7d182b7` "docs: master documentation v1.0 frozen for build")
+- [x] `.gitignore` — DONE (`node_modules/`, `.env`, `dist/`, Android `build/` + `.gradle/`, extension `dist/`, `target/`)
+- [x] Folder structure same rakha hai — `extension/` · `android/` · `backend/` · `docs/` (README skeletons already present)
+- [x] Koi purani/duplicate files nahi — sirf 5 READMEs + docs/ abhi tak
+- [x] Rust: `cargo fmt/clippy/test` + rust-anything `spec check` hi verification gate honge Phase 0 se (bun scripts ab lagu nahi — backend Rust hai) — Part 3 §3 mein lock
 
 ### 6. Backend Pre-Build — RUST (Phase 0 ke liye ready)
 
@@ -169,10 +178,24 @@ browser-agent-saas/
 - [ ] Section 1 ke saare decisions tick (LLM provider, pehla flow, name, pricing, beta)
 - [ ] Section 2 owner review tick
 - [ ] Section 3 baaki checks tick (DB ready, `.env` ready, adb/device decide)
-- [ ] Section 5 git init + first commit tick
+- [x] Section 5 git init + first commit tick — DONE (`7d182b7`)
 - [ ] Sections 4, 6, 7, 8 ke lock-in items owner ke saath review tick
 
 **Gate green hote hi → Phase 0 (backend skeleton) shuru.** Uske baad har phase (1 Extension MVP → 2 Android MVP → 3 Vision → 4 Hardening) ke apne verification hain (PRD §6/§13).
+
+#### Machine-verifiable gate (build shuru hone se pehle ye block green hona chahiye)
+
+```yaml
+gate:
+  product_decisions: pending      # LLM provider, pehla flow/site, product name, pricing, beta tenants
+  owner_doc_review: pending       # Part 2/3/6 owner ne padhe hon
+  env_ready: pending              # dev DB + .env + (Phase 2 ke liye adb/device)
+  git_ready: done                 # git init + first commit 7d182b7
+  architecture_lock_review: pending  # Sections 4, 6, 7, 8 owner review
+  build_allowed: false            # sirf tab true jab upar sab done hon
+```
+
+> Gate check script Phase 0 mein `scripts/` mein hoga (ya `spec check` ke saath) — abhi ye block manually tick hoga, aur `build_allowed: false` jab tak sab `done` na hon.
 
 ---
 
@@ -630,6 +653,17 @@ Goal (user)
 
 Background mode: task app band hone ke baad bhi chal sakta hai.
 Extension ke liye tab open rehna chahiye; Android ke liye foreground service + notification.
+
+#### REA lessons integrated (Part 7 evidence se)
+
+Muse extension v2.1.75 ke REA teardown (Part 7) ne hamare design ko 4 jagah pakka kiya — ye architecture mein ab lock hain:
+
+1. **Extension policy/serialization core Rust→WASM ho sakta hai** — Muse ka `hatch_browser_core_wasm` (6.5 MB, 25,080 functions, 102 exports) tab admission, 3 policy systems (header/blocked/navigation), aur protocol codec rakhta hai; JS sirf transport hai. Hamare liye: agar extension side ka ref/snapshot logic heavy hua, to wahi pattern — shared Rust crates backend ke saath (types ek jagah). Phase 1 mein decide hoga ki kitna WASM mein jayega; default TS hi rahega.
+2. **Live preview = screencast, history = S3** — Muse `Page.startScreencast` (jpeg frames) se live dikhata hai. Hamare liye dono paths: live preview ke liye screencast (ya periodic screenshot), permanent history ke liye S3 presigned. Screencast frames zstd-compressed (Muse ke paas zstd WASM hai — REA complete, Part 7.8).
+3. **Policy revision/epoch optimistic locking** — Muse har policy update mein `expected_policy_revision` / `expected_control_epoch` check karta hai. Hamare domain policy + approval grants mein bhi: har update revision ke saath, stale write impossible (`UPDATE ... WHERE revision = $expected`).
+4. **Per-command budgets** — Muse ke `hostcommandrequest_withBudget` jaise: har command ke saath resource budget (timeout + payload cap) — hamare `maxSteps` (FR-S3) ka extension: per-step timeout, snapshot size cap, screenshot limits design mein lock.
+
+Detail evidence: Part 7.1–7.9.
 
 ### 3. Backend — RUST (axum + sqlx + tokio + PostgreSQL)
 
@@ -1735,7 +1769,7 @@ Network-namespace calls: `chat.history`, `chat.history_window`, `chat.cancel`, `
 5. **`addScriptToEvaluateOnNewDocument`:** navigation se pehle script inject — observer ko page load se pehle ready rakhne ke liye. Humare Android DomBridge ke liye bhi same concept (WebViewClient onPageStarted par inject).
 6. **UI bundles alag-alag hain** (panel/confirm/setup/overlay) — humare wireframe S1–S5 exactly inhi 4 surfaces par map hote hain. Design confirm.
 
-## 7.6 WASM Core Deep-Dive — `hatch_browser_core_wasm` (6.5 MB, Rust → wasm-bindgen)
+## 7.5 WASM Core Deep-Dive — `hatch_browser_core_wasm` (6.5 MB, Rust → wasm-bindgen)
 
 > **Method:** REA `inspect-wasm-artifact` ke liye WABT (`wasm2wat`/`wasm-objdump`) chahiye hota hai — is machine par WABT installed nahi hai, isliye REA ka WASM inspection route yahan unavailable raha. Iske bajaye WASM binary ke strings/exports manually extract kiye gaye. **Ye REA Evidence nahi hai — ye ordinary shell strings observation hai** (skill rule: sirf actual REA output ko REA Evidence label karo). Exports list wasm-bindgen naming se definitive hai, lekin andar ka logic (algorithms) strings se establish nahi hota.
 
@@ -1775,7 +1809,7 @@ Network-namespace calls: `chat.history`, `chat.history_window`, `chat.cancel`, `
 - **Policy revision/epoch optimistic locking** — hamare Part 3 ke domain policy + approval grants mein same pattern lena chahiye (concurrent admin edits clash nahi honge).
 - `cardFillKeyIsLive` — payment card fill karne se pehle live-key check: hamare approval flow mein card fields ke liye similar "live hai ya nahi" gate add kar sakte hain.
 
-## 7.7 Native Host — `com.meta.muse.endo` (search result: NOT INSTALLED locally)
+## 7.6 Native Host — `com.meta.muse.endo` (search result: NOT INSTALLED locally)
 
 > **Method:** `background.js` mein `chrome.runtime.connectNative(hostName)` ke liye host name string extract kiya gaya, phir standard native-messaging directories mein registration file dhundhi gayi.
 
@@ -1789,7 +1823,7 @@ Network-namespace calls: `chat.history`, `chat.history_window`, `chat.cancel`, `
 
 ---
 
-## 7.8 REA WASM Inspection — Proper Run (WABT Installed, 10 Dec)
+## 7.7 REA WASM Inspection — Proper Run (WABT Installed, 10 Dec)
 
 > **Setup:** `sudo apt` bina terminal ke nahi chala (password required) — isliye **WABT 1.0.42 linux-x64** official GitHub release user-space mein download kiya (`/tmp/opencode/wabt/`), sha256 checksum verify karke (`84895407...26131` OK). System par koi change nahi.
 > **REA command:** `REA_WABT_BIN_DIRECTORY=/tmp/opencode/wabt/wabt-1.0.42/bin rea inspect-wasm-artifact <wasm> --glue_paths background.js`
@@ -1820,7 +1854,7 @@ Network-namespace calls: `chat.history`, `chat.history_window`, `chat.cancel`, `
 
 ### Exports — poora map (102 total, named ones)
 
-**browsercore_* (28)** — Part 7.6 mein detail.
+**browsercore_* (28)** — Part 7.5 mein detail.
 
 **commandreport_* (serialization/reporting) — NAYA**
 
@@ -1850,11 +1884,11 @@ Network-namespace calls: `chat.history`, `chat.history_window`, `chat.cancel`, `
 7. **Serialization engine alag crate:** Muse ne encode/decode ko WASM exports banaya hai (compact + native-facts variants) — humare Rust backend mein bhi protocol codec ek alag module/crate hoga, taaki extension (TS) aur Android (Kotlin) dono same wire format use karein bina drift ke.
 8. **Budget inbuilt:** `withBudget` — har host command resource budget ke saath. Hamare `maxSteps` (FR-S3) ka extension: per-command timeouts + payload caps design mein add karna.
 9. **zstd compression:** Screenshots/snapshots compress karne ke liye zstd WASM — hamare liye: screenshot upload se pehle zstd/quality compress (S3 cost + latency dono kam). Rust mein `zstd` crate available hai.
-10. **Central blackhole sideband confirm:** Policy enforcement reporting sideband se hota hai — hamare ApprovalService ko bhoolna nahi chahiye: har policy decision ledger mein sideband record hoga (allowed/denied/expired ke saath, Part 7.6 navigation outcomes jaisa).
+10. **Central blackhole sideband confirm:** Policy enforcement reporting sideband se hota hai — hamare ApprovalService ko bhoolna nahi chahiye: har policy decision ledger mein sideband record hoga (allowed/denied/expired ke saath, Part 7.5 navigation outcomes jaisa).
 
 ---
 
-## 7.10 REA Retry with System WABT (10 Dec, Part 2) — Evidence + Tool Limits
+## 7.8 REA Retry with System WABT (10 Dec, Part 2) — Evidence + Tool Limits
 
 > **Trigger:** User ne bola "retry karo maine unlock nahi kara tha" — pehle WABT user-space mein tha (`/tmp/opencode/wabt`), ab **system-wide install** hua:
 > `sudo pacman -S wabt` → **wabt 1.0.42-2** (`/usr/bin/wasm2wat`, `/usr/bin/wasm-objdump`, `/usr/bin/wasm-validate`), biometric approve ke saath. `rea doctor` se bhi confirm: Ghidra 12.2 configured hai is machine par (lekin `available: false` — Java 21.0.6 hai, REA ko JDK 25+ chahiye — config drift; hamare kaam se alag issue).
@@ -1891,7 +1925,7 @@ Chhote module par REA poori tarah chala: `rea inspect-wasm-artifact zstd-BYwtcF5
 
 - **Exports (18):** `f` (memory, min 512 pages = 32 MB window), `g`–`w` (17 functions, sab minified single-letter names — signatures: `t` = (i32×6)->i64, `u` = (i32×5)->i64, `n` = (i32,i32)->i32, `w` = (i32,f64)->nil, baaki chhote)
 - **Imports (5):** sab module `a`, names `a`–`e` (minified host glue — JS se callbacks)
-- **Matlab:** zstd decompressor/compressor ka minified WASM build hai — Part 7.8 ka "zstd WASM reference" ab REA-proven complete hai.
+- **Matlab:** zstd decompressor/compressor ka minified WASM build hai — Part 7.7 ka "zstd WASM reference" ab REA-proven complete hai.
 
 ### Main WASM (`hatch_browser_core_wasm`) — WABT-observed exports taxonomy (102 total, REA partial evidence + wasm-objdump)
 
@@ -1918,7 +1952,7 @@ Chhote module par REA poori tarah chala: `rea inspect-wasm-artifact zstd-BYwtcF5
 - **Koi** `NativeMessagingHosts` dir mein `com.meta.muse.endo.json` nahi (Chrome/Brave dono khaali), system-wide saare `*NativeMessagingHosts*/*.json` search bhi khaali, koi Muse desktop app/flatpak nahi, koi endo process nahi chalta.
 - **Conclusion (unchanged):** host is machine par **installed/registered hi nahi hua** — setup/pairing complete nahi. Jab user muse.ai se extension connect karega tab registration + binary milegi; tab `rea analyze` chalega. Iska hamare product design par **koi impact nahi** (hum native host nahi use karenge).
 
-### 7.9 Unknowns — update
+### 7.8 Unknowns — update
 
 - ~~REA `inspect-wasm-artifact` ke liye WABT chahiye jo is machine par nahi hai~~ → **RESOLVED (10 Dec):** WABT 1.0.42-2 system pe install hai; REA ne module validate kiya + zstd par complete inspection di; main module (25K functions, 431 MB WAT) par REA high-budget path **worker OOM** de raha hai — ye REA tool-limit hai, exports WABT-observed diye gaye hain (upar).
 - WASM core ke andar exact algorithm abhi bhi decompile nahi hua (exports + structs + imports mile — behavior mission/runtime evidence se hi establish hoga).
@@ -1927,10 +1961,10 @@ Chhote module par REA poori tarah chala: `rea inspect-wasm-artifact zstd-BYwtcF5
 
 ## 7.9 Unknowns (REA ne jo establish nahi kiya — honest list)
 
-- Native host binary (`com.meta.muse.endo`) ka andar kya hai — host name mila (Part 7.7) lekin registration file is machine par nahi hai, isliye host binary available hi nahi hua; REA analysis uske milne par hoga
+- Native host binary (`com.meta.muse.endo`) ka andar kya hai — host name mila (Part 7.6) lekin registration file is machine par nahi hai, isliye host binary available hi nahi hua; REA analysis uske milne par hoga
 - `hatch.metaaivm.com` tunnel ke andar ka protocol traffic (runtime evidence chahiye hoga)
 - `declarativeNetRequest` rules exact kya hain (dynamic rules runtime par bante hain)
-- WASM core ke andar exact algorithm (exports + structs mile — Part 7.6 — lekin andar ka logic decompile nahi kiya; REA `inspect-wasm-artifact` ke liye WABT chahiye jo is machine par nahi hai)
+- WASM core ke andar exact algorithm (exports + structs mile — Part 7.5 — lekin andar ka logic decompile nahi kiya; REA `inspect-wasm-artifact` ke liye WABT chahiye jo is machine par nahi hai)
 - `avatar.muse.invalid` URL ka use (avatar rendering lagta hai, confirm nahi)
 
 ---
@@ -2302,3 +2336,42 @@ Upar wale Part 6 (Wireframe Spec) ka visual version. Neeche diya HTML source ek 
 </body>
 </html>
 ```
+
+---
+
+# Appendix B: Decision Log
+
+> Har bada decision yahan ek line mein — kab, kya decided, kyun. Build ke dauran badla to naya row add hoga, purana row nahi mitega.
+
+| Date | Decision | Reason / Evidence |
+|---|---|---|
+| 10 Dec 2026 | Standalone project (`Desktop/Projects/browser-agent-saas/`), Twicy ke andar nahi | Product SaaS feature hai, alag repo |
+| 10 Dec 2026 | Dono clients ek saath — Extension (MV3) + Android (Kotlin/WebView) | Ek hi backend brain, ek protocol |
+| 10 Dec 2026 | Control: DOM/CDP primary + Vision fallback | Research: pure DOM fragile (shadow/canvas), pure vision costly |
+| 10 Dec 2026 | Backend **Rust** (axum + tokio + sqlx + PostgreSQL) | Muse ka broker bhi Rust; spec-first flow; compile-time SQL |
+| 10 Dec 2026 | Android mein AccessibilityService **nahi** | Play policy risk; own-WebView + CDP/DOM path |
+| 10 Dec 2026 | Spec-first (rust-anything): SPEC + cases → owner approve → `spec check` green = done | Quality gate, no hallucinated done |
+| 10 Dec 2026 | Passwords/OTP/card kabhi server/LLM ko nahi | Client-side redact (security invariant) |
+| 10 Dec 2026 | Approval HOLD — koi auto-approve nahi | Sensitive actions user confirm karega |
+| 10 Dec 2026 | REA teardown Part 7 mein lock: WASM pattern, screencast live preview, policy revision locking, per-command budgets | Evidence: Muse extension v2.1.75 (Part 7) |
+| 10 Dec 2026 | Native host (`com.meta.muse.endo`) hamare design mein **nahi** hoga — extension seedha backend WS (JWT) | Host is machine par installed hi nahi; simpler, attestation concept security mein add hoga |
+
+**Pending decisions (Part 1 Section 1 / PRD §14):** LLM provider · pehla target flow/site · product name · pricing packaging · beta tenants.
+
+---
+
+# Appendix C: Changelog
+
+| Version | Date | Kya badla |
+|---|---|---|
+| 0.1 | 10 Dec 2026 | Pehla draft — PRD, Architecture (NestJS pehle), Research, DFD, Wireframe ek file mein merge |
+| 0.2 | 10 Dec 2026 | Backend stack Rust mein badla (axum/sqlx/tokio) — saare sections update |
+| 0.3 | 10 Dec 2026 | Part 7 add — REA reverse-engineering Muse extension v2.1.75 (inventory, CDP methods, Noise tunnel, 26 endpoints) |
+| 0.3.1 | 10 Dec 2026 | Part 7.6/7.7 add — WASM deep-dive (28 browsercore exports, 3 policy systems), native host search (`com.meta.muse.endo` not installed) |
+| 0.3.2 | 10 Dec 2026 | Part 7.8 add — REA proper WASM inspection (WABT user-space), commandreport/decode exports, central blackhole confirm |
+| 0.4 | 10 Dec 2026 | Part 7.10 add — system WABT retry (pacman), zstd REA complete, main-WASM exports taxonomy, native host final status |
+| **1.0** | **10 Dec 2026** | **Frozen for Build** — numbering fix (7.1–7.9), git init + first commit, `.gitignore`, machine-verifiable gate YAML, REA lessons Part 3 mein integrate, Appendix B/C add, frontend YAML frontmatter |
+
+---
+
+*End of documentation. Build tabhi shuru hoga jab Part 1 Final Gate green ho.*
