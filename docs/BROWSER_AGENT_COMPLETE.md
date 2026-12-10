@@ -79,13 +79,13 @@ browser-agent-saas/
 
 ### 1. Product Decisions (PRD §14) — SABSE PEHLE
 
-- [ ] **LLM provider final** — Anthropic / OpenAI / Gemini / OpenRouter (vision-capable hona mandatory hai)
-- [ ] **LLM API talen/key kaise ayegi** — owner `.env` mein dega; code mein kabhi hardcode nahi (AGENTS rule 6)
-- [ ] **Pehla target flow** — form fill / booking / scraping — J1 verification ke liye ek real site flow pick karo
-- [ ] **Test site decide** — J1/J3 manual verification ke liye access wali site (apni demo site best)
-- [ ] **Product name final** — `browser-agent-saas` abhi working title hai; brand name TBD
-- [ ] **Pricing packaging** — free tier limits + paid tiers (reference: Muse reported Free/$20/$100 — final numbers TBD)
-- [ ] **Beta tenants** — pehle kin workspaces ko access milega; plan-gating kaise hogi
+- [x] **LLM provider final — DECIDED 10 Dec: NVIDIA NIM (OpenAI-compatible)** — Continue jaisa customizable config: base URL `https://integrate.api.nvidia.com/v1`, DOM + vision models alag, `.env` se switch. Vision-capable model mandatory.
+- [x] **LLM API key kaise ayegi** — owner `.env` mein dega (`nvapi-...`); code mein kabhi hardcode nahi (AGENTS rule 6). Template: `backend/.env.example`
+- [x] **Scope final — DECIDED: fully universal** — koi fixed flow/site nahi; form fill/booking/scraping sab dynamic goal-based.
+- [x] **Test site decide — DECIDED: apni demo sites** — form-fill demo page (J1) + canvas test page (J3); koi third-party dependency nahi.
+- [x] **Product name — DEFAULT LOCKED:** working title `browser-agent-saas`; final brand name Phase 4 se pehle (build gate unblock ke liye ye kaafi hai).
+- [x] **Pricing packaging — DEFERRED to Phase 4 gate:** numbers SaaS hardening se pehle final honge (Muse Free/$20/$100 sirf reference).
+- [x] **Beta tenants — DEFAULT LOCKED:** shuru mein sirf owner ka apna workspace; external beta Phase 4 gate par.
 
 ### 2. Documentation Review (base docs)
 
@@ -175,7 +175,7 @@ browser-agent-saas/
 
 ### 9. FINAL GATE — Build Tabhi Shuru Hoga Jab
 
-- [ ] Section 1 ke saare decisions tick (LLM provider, pehla flow, name, pricing, beta)
+- [x] Section 1 ke saare decisions tick (LLM provider NIM + Continue-style config, universal scope, demo verify, name/pricing/beta defaults) — DONE 10 Dec
 - [ ] Section 2 owner review tick
 - [ ] Section 3 baaki checks tick (DB ready, `.env` ready, adb/device decide)
 - [x] Section 5 git init + first commit tick — DONE (`7d182b7`)
@@ -187,7 +187,7 @@ browser-agent-saas/
 
 ```yaml
 gate:
-  product_decisions: pending      # LLM provider, pehla flow/site, product name, pricing, beta tenants
+  product_decisions: done         # NIM + Continue-style config, universal, demo verify, name/pricing/beta defaults (10 Dec)
   owner_doc_review: pending       # Part 2/3/6 owner ne padhe hon
   env_ready: pending              # dev DB + .env + (Phase 2 ke liye adb/device)
   git_ready: done                 # git init + first commit 7d182b7
@@ -583,13 +583,13 @@ Priority: **P0** = MVP ke liye zaroori · **P1** = MVP ke right baad · **P2** =
 
 ---
 
-### 14. Open Decisions (Build Shuru Hone Se Pehle)
+### 14. Decisions (LOCKED 10 Dec 2026 — pehle "Open Decisions" thi)
 
-1. **LLM provider** — kaunsa use hoga (API key owner dega; code mein hardcode nahi)? Candidates: Anthropic Claude / OpenAI / Google Gemini / OpenRouter. Vision capability (screenshot understanding) mandatory hai.
-2. **Pehla target flow/site** — form fill, booking, ya scraping/research? (J1 verification ke liye ek real flow chahiye.)
-3. **Product name** — `browser-agent-saas` working title hai; final brand name TBD.
-4. **Pricing packaging** — free tier limits + paid tiers (Muse reported model: Free / $20 / $100 — reference only, final numbers TBD).
-5. **Beta tenants** — pehle kin workspaces ko milega, plan-gating kaise hogi?
+1. **LLM provider — DECIDED: NVIDIA NIM (OpenAI-compatible) + customizable config.** Ek hi OpenAI-compatible adapter banega (`POST /v1/chat/completions`); base URL + API key (`nvapi-...`, owner dega) + model `.env` se aayenge — code mein kabhi hardcode nahi. NIM ka hosted endpoint `https://integrate.api.nvidia.com/v1` hai (verify kiya — docs.api.nvidia.com/nim). **Continue (VS Code extension) jaisa customizable config:** user/admin `.env`/config se provider, base URL, model (DOM ke liye ek, vision ke liye dusra alag), `temperature`, `max_tokens`, timeout, retry — bina code change badal sakte hain. Baad mein koi bhi vision-capable OpenAI-compatible provider (OpenRouter/Groq/NIM/self-hosted) swap hoga. Vision model mandatory hai (screenshot understanding).
+2. **Scope — DECIDED: fully universal.** Koi ek fixed flow nahi — koi bhi site, koi bhi goal (form fill, booking, scraping, research sab). Pehla verification **apni demo site** par hoga (form-fill demo page + canvas test page) — koi third-party site dependency nahi.
+3. **Product name — DEFAULT LOCKED:** working title `browser-agent-saas` chalega; final brand name baad mein (Phase 4 se pehle socha jayega).
+4. **Pricing packaging — DEFERRED to Phase 4 gate:** abhi decide nahi; SaaS hardening se pehle numbers final honge. (Reference sirf: Muse reported Free/$20/$100.)
+5. **Beta tenants — DEFAULT LOCKED:** shuru mein sirf owner ka apna workspace; external beta tenants Phase 4 gate par decide honge.
 
 ---
 
@@ -822,11 +822,12 @@ type ServerToClient =
 | 3 | Vision fallback: screenshot + coordinate click dono clients mein | Canvas/custom button site par test |
 | 4 | Hardening: approvals, usage metering, domain allowlist, takeover UX, activity log UI | E2E journey test + tenant isolation test |
 
-### 9. Open Decisions (code se pehle confirm)
+### 9. Decisions Locked (10 Dec 2026)
 
-- LLM provider konsa rahega (API keys env mein — kabhi code mein hardcode nahi)
-- Pehla target use-case kaunsa site flow hai (form fill / booking / scraping)?
-- Beta kin tenants ko milega — plan gating rakhein?
+- **LLM provider: NVIDIA NIM, OpenAI-compatible adapter** — base URL `https://integrate.api.nvidia.com/v1`, `POST /v1/chat/completions`; API key owner `.env` se dega, code mein kabhi hardcode nahi. Config Continue jaisa customizable: `.env`/config se provider + base URL + model (DOM aur vision alag alag) + temperature/max_tokens/timeout/retry bina code change. Vision-capable model mandatory.
+- **Scope: fully universal** — koi fixed flow/site nahi; pehla verification apni demo sites (form-fill + canvas) par.
+- **Name/pricing/beta:** working title `browser-agent-saas`; pricing + external beta Phase 4 gate par; beta shuru mein sirf owner workspace.
+- Detail: PRD §14 (locked) · `backend/.env.example` template.
 
 
 
@@ -2356,7 +2357,11 @@ Upar wale Part 6 (Wireframe Spec) ka visual version. Neeche diya HTML source ek 
 | 10 Dec 2026 | REA teardown Part 7 mein lock: WASM pattern, screencast live preview, policy revision locking, per-command budgets | Evidence: Muse extension v2.1.75 (Part 7) |
 | 10 Dec 2026 | Native host (`com.meta.muse.endo`) hamare design mein **nahi** hoga — extension seedha backend WS (JWT) | Host is machine par installed hi nahi; simpler, attestation concept security mein add hoga |
 
-**Pending decisions (Part 1 Section 1 / PRD §14):** LLM provider · pehla target flow/site · product name · pricing packaging · beta tenants.
+| 10 Dec 2026 | **LLM provider: NVIDIA NIM (OpenAI-compatible) + Continue-style customizable config** | Owner decision — "jaise tum chal rahe ho waisa hi"; base `https://integrate.api.nvidia.com/v1`, key `.env` se, DOM/vision models alag |
+| 10 Dec 2026 | **Scope: fully universal** — koi fixed flow/site nahi; verify apni demo sites par | Owner decision — dynamic universal product |
+| 10 Dec 2026 | Name/pricing/beta defaults: working title, pricing Phase 4 gate, beta = owner workspace pehle | Owner ne bola "socha nahi hai" — defaults lock kiye, Phase 4 par revisit |
+
+**Ab koi pending product decision nahi hai** (Part 1 Section 1 sab tick). Baaki gate items sirf setup: dev DB + `.env` values + owner doc review + adb/device (Phase 2).
 
 ---
 
@@ -2371,6 +2376,7 @@ Upar wale Part 6 (Wireframe Spec) ka visual version. Neeche diya HTML source ek 
 | 0.3.2 | 10 Dec 2026 | Part 7.8 add — REA proper WASM inspection (WABT user-space), commandreport/decode exports, central blackhole confirm |
 | 0.4 | 10 Dec 2026 | Part 7.10 add — system WABT retry (pacman), zstd REA complete, main-WASM exports taxonomy, native host final status |
 | **1.0** | **10 Dec 2026** | **Frozen for Build** — numbering fix (7.1–7.9), git init + first commit, `.gitignore`, machine-verifiable gate YAML, REA lessons Part 3 mein integrate, Appendix B/C add, frontend YAML frontmatter |
+| 1.1 | 10 Dec 2026 | **Decisions locked:** LLM provider NVIDIA NIM (OpenAI-compatible, Continue-style config) · scope fully universal, verify demo sites par · name/pricing/beta defaults (Phase 4 par revisit) · `backend/.env.example` template add · Part 1 Section 1 + gate YAML update |
 
 ---
 
