@@ -123,8 +123,8 @@ browser-agent-saas/
   CREATE USER browser_agent WITH PASSWORD '<owner-dega>';
   CREATE DATABASE browser_agent_dev OWNER browser_agent;
   ```
-- [ ] **S3-compatible storage decide** — AWS S3 / MinIO (local dev ke liye MinIO easy) + bucket naming `tenantId/sessionId/stepId`
-- [ ] `.env` file banayi (keys owner dega): `DATABASE_URL`, `JWT_SECRET`, LLM key, S3 keys — **code mein kabhi hardcode nahi**. Template `.env.example` (values ke bina) repo mein hoga.
+- [x] **Storage Policy — DECIDED: 100% LOCAL-FIRST (ZERO CLOUD)** — No AWS S3. Screenshots, DOM snapshots, session replay data, aur audit logs sab local device filesystem par save honge (Local disk path e.g. `data/screenshots/{tenant_id}/{session_id}/`).
+- [ ] `.env` file banayi (keys owner dega): `DATABASE_URL`, `JWT_SECRET`, LLM key, LOCAL_STORAGE_PATH — **code mein kabhi hardcode nahi**. Template `.env.example` (values ke bina) repo mein hoga.
 
 ### 4. Architecture Lock-In (code se pehle)
 
@@ -2357,6 +2357,7 @@ Upar wale Part 6 (Wireframe Spec) ka visual version. Neeche diya HTML source ek 
 | 10 Dec 2026 | REA teardown Part 7 mein lock: WASM pattern, screencast live preview, policy revision locking, per-command budgets | Evidence: Muse extension v2.1.75 (Part 7) |
 | 10 Dec 2026 | Native host (`com.meta.muse.endo`) hamare design mein **nahi** hoga — extension seedha backend WS (JWT) | Host is machine par installed hi nahi; simpler, attestation concept security mein add hoga |
 
+| 10 Dec 2026 | **Storage Policy: 100% LOCAL-FIRST (ZERO CLOUD)** | Owner decision — "sab locally device par save hoga no cloud"; S3 cloud dependency removed. Screenshots, step logs, session audit sab local disk (`storage/` directory ya local filesystem) aur local PostgreSQL mein save honge. |
 | 10 Dec 2026 | **LLM provider: NVIDIA NIM (OpenAI-compatible) + Continue-style customizable config** | Owner decision — "jaise tum chal rahe ho waisa hi"; base `https://integrate.api.nvidia.com/v1`, key `.env` se, DOM/vision models alag |
 | 10 Dec 2026 | **Scope: fully universal** — koi fixed flow/site nahi; verify apni demo sites par | Owner decision — dynamic universal product |
 | 10 Dec 2026 | Name/pricing/beta defaults: working title, pricing Phase 4 gate, beta = owner workspace pehle | Owner ne bola "socha nahi hai" — defaults lock kiye, Phase 4 par revisit |
