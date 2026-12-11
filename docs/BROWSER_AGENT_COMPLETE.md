@@ -166,7 +166,7 @@ browser-agent-saas/
 
 ### 8. Android Pre-Build (Phase 2 ke liye ready)
 
-- [ ] App structure plan — Kotlin + WebView: `MainActivity`, `BrowserViewModel`, `DomBridge`, `VisionCapture`, `AgentClient`, `ApprovalSheet`
+- [ ] App structure plan — Kotlin + WebView: `MainActivity`, `BrowserViewModel`, `DomBridge`, `VisionCapture`, `AgentEngine` + `LlmClient` (standalone, backend nahi), `ApprovalSheet`
 - [ ] WebView debugging ON (`setWebContentsDebuggingEnabled(true)`) — dev builds mein; production policy alag decide hogi
 - [ ] Touch strategy — JS injection (DOM actions) + `MotionEvent` synthesize (vision/gesture-sensitive)
 - [ ] Foreground service plan — background tasks + completion notification (S7)
@@ -774,7 +774,9 @@ android/
     BrowserViewModel.kt       Session state, step streaming
     DomBridge.kt              evaluateJavascript se snapshot + ref tagging (JS injection)
     VisionCapture.kt          WebView draw to bitmap -> screenshot
-    AgentClient.kt            WebSocket client (OkHttp) -> backend gateway
+    AgentEngine.kt            On-device agent loop (Rust agent-core via JNI/UniFFI, ya Kotlin fallback) — backend/WebSocket nahi
+    LlmClient.kt              Seedha HTTPS -> NIM / Inferway (OkHttp), key pool + failover
+    LocalStore.kt             App-private SQLite + filesDir (step ledger, screenshots)
     ApprovalSheet.kt          Bottom sheet: action preview + Allow/Deny
 ```
 
@@ -782,7 +784,8 @@ Key points:
 - `WebView.setWebContentsDebuggingEnabled(true)` — development mein CDP inspection possible
 - DOM actions JS injection se (elementFromPoint / dispatchEvent), vision actions MotionEvent se
 - Keep-alive: foreground service jab task background mein chal raha ho
-- Login cookies WebView profile mein rehte hain — kabhi backend par upload nahi hote
+- Login cookies WebView profile mein rehte hain — kabhi kahin upload nahi hote
+- **STANDALONE (locked 11 Dec 2026): phone laptop/LAN/backend par depend nahi karta.** Agent loop, router, ledger, screenshots sab phone par; sirf LLM API ke liye internet. Detail §12.
 
 ### 6. Shared Protocol (dono clients, ek contract)
 
@@ -860,18 +863,23 @@ Ek provider ki jagah **router** jo task, token size aur rate-limit dekh kar prov
 
 **Kaam:** "Submit button kahan hai?" → screenshot par OCR → text match → bbox center `(x,y)` → `vision_click`. LLM call zero, screenshot machine se bahar nahi jaata. **Limit:** icon-only buttons, charts, maps, "ye kya dikh raha hai" — ye C2 (cloud VLM) ka kaam.
 
-**Architecture (laptop + Android dono):**
+**Architecture (standalone — dono clients alag, koi LAN nahi):**
 ```
-Extension (laptop) ──screenshot──┐
-                                 ├─► Rust backend (laptop) ──localhost──► Akshar (/ocr, /describe)
-Android APK ──screenshot (LAN)───┘            │
-                                              └─ C1 miss ─► C2 cloud VLM (NIM / Inferway)
+LAPTOP                                          PHONE (standalone)
+Extension ──screenshot──► Rust backend/daemon   Android app (WebView)
+                           │ localhost            │ on-device agent-core
+                           ▼                      ▼
+                        Akshar (/ocr)         C1: on-device OCR (§12)
+                           │ C1 miss              │ C1 miss
+                           ▼                      ▼
+                     C2 cloud VLM (NIM/Inferway)  C2 cloud VLM (direct HTTPS)
 ```
-- Akshar sirf **laptop par backend ke saath** chalta hai. Dono clients (extension + APK) screenshot backend ko bhejte hain — protocol wahi `observe.vision`. **Android par Akshar port nahi karna padega.**
-- Backend `AkSharClient` (HTTP, `localhost`) se call karta hai; config `.env`: `AKSHAR_URL`, `AKSHAR_LIB_PATH`, `AKSHAR_MODEL_PATH`, `VISION_C1_MIN_CONFIDENCE`.
-- **Decision rule:** DOM 2 tries fail → C1 (Akshar) 1 try → verify → fail ho to C2 → fail ho to takeover. Coordinates hamesha client ke viewport/device-pixel-ratio mein convert hote hain (screenshot scale ke hisaab se).
+- **Laptop:** Akshar backend/daemon ke saath `localhost` par; extension screenshot daemon ko bhejta hai.
+- **Phone:** laptop se koi connection nahi. Akshar laptop par hi rehta hai; phone par C1 alag engine (§12).
+- Config (laptop) `.env`: `AKSHAR_URL`, `AKSHAR_LIB_PATH`, `AKSHAR_MODEL_PATH`, `VISION_C1_MIN_CONFIDENCE`.
+**Decision rule:** DOM 2 tries fail → C1 (Akshar) 1 try → verify → fail ho to C2 → fail ho to takeover. Coordinates hamesha client ke viewport/device-pixel-ratio mein convert hote hain (screenshot scale ke hisaab se).
 - Same text multiple jagah ho (e.g. 2 "Submit") → ambiguous: C2 ya user se poochho, guess mat karo.
-- Sensitive pages (login/payment) par bhi C1 pehle — yahi privacy ke liye best hai, cloud tak jaana hi na pade.
+- Sensitive pages (login/payment) par bhi C1 pehle — yahi privacy ke liye best hai, cloud tak jaana hi na pade. Rule dono platforms par same.
 
 **Open risks / pehle verify karo:**
 - ✅ **Verified (11 Dec 2026, dev laptop):** engine `libcactus.so` (1.9 MB) + model `ocr_v1.cact` (21 MB) present; CLI binary `dist/akshar-linux-x86_64` chalta hai, `--json` mein `lines[].bbox` + `confidence` deta hai. Chhota model → RAM concern nahi.
@@ -880,9 +888,35 @@ Android APK ──screenshot (LAN)───┘            │
   - `--mode tiled` / `vision` (~1.0-1.4 s): light + dark mein **6/6 labels, buttons bhi**.
   - **Rule:** C1 hamesha `tiled` mode se (buttons chahiye); fast `ocr` mode sirf plain-text label ke liye. Latency budget ~1.2 s — vision ≤4s target mein fit.
 - ⚠️ **Abhi nahi naapa:** real sites ke screenshots, chhota font + tiled, icon-only buttons, Hindi UI, HiDPI scaling. Test synthetic tha (ek font, 900x520) — Phase 3 eval set mein asli screenshots se confirm karo.
-- Phone par on-device Akshar baad ki baat (Android build, NDK, model size) — Phase 5+ optional; abhi LAN-through-laptop.
-- Phone ko laptop backend tak LAN par pahunchna hoga (same Wi-Fi); latency target ≤4s vision step abhi bhi apply.
+- Phone par Akshar ka port **unverified** (uske setup mein sirf Linux/macOS runtime wheels hain) — §12 mein alternatives. Latency target ≤4s vision step dono par apply.
 - Akshar repo mein 10 uncommitted changes hain — pin ek commit/tag jo hum use karte hain.
+
+### 12. Android Standalone (LOCKED 11 Dec 2026)
+
+Owner requirement: **phone par standalone — laptop/Wi-Fi/LAN wala setup nahi.** Phone ko sirf internet chahiye, wo bhi sirf LLM API ke liye.
+
+**Phone par kya chalta hai (sab on-device):**
+| Layer | Kaise |
+|---|---|
+| WebView + DomBridge + overlay/approval UI | Kotlin |
+| Agent loop (observe → plan → act → verify, retry budget, maxSteps) | `agent-core` (neeche) |
+| LLM router + key pool + TOON encoder | `agent-core`; HTTPS seedha NIM / Inferway |
+| Step ledger + screenshots | App-private SQLite + `filesDir` — phone ke bahar kuch nahi jaata |
+| API keys | User app ke Settings mein daalta hai → Android Keystore-backed encrypted storage (`.env` phone par nahi hota) |
+| Background | Foreground service (task chalte waqt) |
+
+**`agent-core` — shared Rust library crate (Phase 0 ka design rule):** agent loop, `LlmProvider` router, TOON encoder, ledger trait ek **lib crate** mein; laptop par uske upar patla axum daemon, phone par patla JNI/UniFFI shell (`cargo-ndk`, arm64-v8a). Isse logic ek hi baar likha jaata hai.
+- **Fallback (agar Rust-on-Android build bhaari lage):** Kotlin mein same loop reimplement (OkHttp + Room). Decision Phase 2 shuru par; Phase 0 mein bas itna ki core lib crate rahe, binary nahi — dono raaste khule rahenge.
+
+**Phone par C1 vision (Akshar ke bina):** Akshar ka Android runtime verified nahi, isliye Phase 3 mein ek spike:
+1. On-device OCR (jaise ML Kit text recognition, bundled/offline — Devanagari support verify karna) → word boxes → same "label match → bbox center" rule.
+2. Ya Akshar/Cactus ka Android (arm64) build, agar runtime milta hai.
+3. Dono fail → phone par sirf C2 (cloud VLM); privacy rule: login/payment pages par screenshot cloud na jaye (DOM-only ya takeover).
+Jo bhi chune, UI screenshots par eval set (Phase 3) se measure karke.
+
+**Constraints jo accept hain:** phone par RAM/battery limited → 3B+ local LLM nahi, LLM hamesha cloud API; offline mein agent kaam nahi karega (sirf browse); low-end phone par tiled-style OCR slow ho sakta hai — latency measure karna.
+
+**Security (personal mode):** phone ka sandbox hi boundary hai — koi JWT/tenant/signed-token nahi. Rakhna: password-field redaction, approval gate (payment/submit/delete), key Keystore mein, maxSteps/token budget.
 
 **Open risks:** Inferway model IDs/free-tier limits unverified; free-tier par screenshots/DOM bhejna privacy-wise sochna hai; tiers ke beech JSON-output quality alag ho sakti hai (schema + retry + escalate se handle).
 
@@ -2414,6 +2448,7 @@ Upar wale Part 6 (Wireframe Spec) ka visual version. Neeche diya HTML source ek 
 | 10 Dec 2026 | Native host (`com.meta.muse.endo`) hamare design mein **nahi** hoga — extension seedha backend WS (JWT) | Host is machine par installed hi nahi; simpler, attestation concept security mein add hoga |
 
 | 11 Dec 2026 | **Akshar = local vision engine (C1), TOON input / JSON output** | Owner decision — vision ke liye apna Rust OCR engine (laptop par backend ke saath; extension + APK dono screenshot backend ko bhejte hain); cloud VLM sirf C2 fallback. DOM LLM ko TOON mein, action strict JSON. Verified: tiled mode UI par 6/6 labels (Part 3 §10–11). |
+| 11 Dec 2026 | **Android STANDALONE (no LAN/laptop)** | Owner decision — phone par agent loop on-device (shared Rust `agent-core` ya Kotlin fallback), LLM seedha HTTPS, storage app-private, keys Keystore; phone C1 vision alag (Akshar port unverified, §12). |
 | 11 Dec 2026 | **Docs audit: S3/presigned purge** | Local-first lock ke baad bacha hua S3 text PRD, Architecture, DFD (Level 0/1/2, D6, F0.7) aur Checklist se hataya; screenshots ab HTTP upload → local disk → authenticated endpoint. Muse REA re-audit Part 7 mein (numbers reproduce hue). |
 | 11 Dec 2026 | **LLM Auto-Switcher & Multi-Provider Router** | Owner decision: "auto switcher system lagayenge... kuchh Inferway Qwen, kuchh NVIDIA NIM as per work and tokens". Multi-provider key pool (Inferway 1.5M free tier Qwen4-35B for fast/lightweight tasks + NVIDIA NIM 70B/72B for deep DOM/vision), with automatic 429 rate-limit fallback. |
 | 10 Dec 2026 | **Storage Policy: 100% LOCAL-FIRST (ZERO CLOUD)** | Owner decision — "sab locally device par save hoga no cloud"; S3 cloud dependency removed. Screenshots, step logs, session audit sab local disk (`storage/` directory ya local filesystem) aur local PostgreSQL mein save honge. |
