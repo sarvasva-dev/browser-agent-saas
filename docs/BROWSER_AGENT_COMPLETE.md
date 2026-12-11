@@ -128,11 +128,11 @@ browser-agent-saas/
 
 ### 4. Architecture Lock-In (code se pehle)
 
-- [x] **Backend stack: RUST (DECIDED 10 Dec)** — axum (HTTP/WS) + tokio (runtime) + sqlx (Postgres) + serde (JSON) + reqwest (LLM/S3 calls). Muse ka browser-broker bhi Rust tha — proven choice
+- [x] **Backend stack: RUST (DECIDED 10 Dec)** — axum (HTTP/WS) + tokio (runtime) + sqlx (Postgres) + serde (JSON) + reqwest (LLM provider calls). Muse ka browser-broker bhi Rust tha — proven choice
 - [ ] **Multi-tenancy model** — `tenantId` (workspace) har query par; roles Admin/Operator/Viewer
 - [ ] **Shared protocol freeze** — `session.create / observe.dom / observe.vision / step.result / approval.reply / takeover` aur server actions (`action.dom / vision_click / navigate / session.done`) — DFD data dictionary ke hisaab se
 - [ ] **Element ref format** — super-selector style: `{frameId, backendNodeId, bbox, stableOrdinal}` (RESEARCH §7)
-- [ ] **Security gates lock** — password client-side redact, sensitive domains default block, approval HOLD (no auto-approve), S3 presigned ≤15 min
+- [ ] **Security gates lock** — password client-side redact, sensitive domains default block, approval HOLD (no auto-approve), screenshot files sirf authenticated endpoint se (koi public URL nahi)
 - [ ] **Retry budget** — 2 DOM tries → 1 vision try → takeover; `maxSteps` default 30 (plan-wise)
 - [ ] **MV3 state strategy** — `chrome.storage.session` persist + WS reconnect par debugger preserve (RESEARCH §2 traps)
 
@@ -435,7 +435,7 @@ Priority: **P0** = MVP ke liye zaroori · **P1** = MVP ke right baad · **P2** =
 |---|---|---|
 | FR-H1 | Har session ki step-by-step ledger (seq, action, target, approval, result, timestamp) — append-only | P0 |
 | FR-H2 | Web dashboard mein sessions list (tenant-scoped, filter by user/site/status/date) | P1 |
-| FR-H3 | Session detail: steps timeline + har step ka screenshot (S3, presigned URL) | P1 |
+| FR-H3 | Session detail: steps timeline + har step ka screenshot (local disk, authenticated endpoint se serve) | P1 |
 | FR-H4 | Activity log Operator/Admin/Viewer ko unke role ke hisaab se dikhe | P1 |
 
 #### 7.7 Usage, Plans & Limits
@@ -460,9 +460,9 @@ Priority: **P0** = MVP ke liye zaroori · **P1** = MVP ke right baad · **P2** =
 
 #### Security
 
-- Tenant isolation har layer par (DB filter, WebSocket session ownership har step par re-check, S3 tenant-prefix paths).
+- Tenant isolation har layer par (DB filter, WebSocket session ownership har step par re-check, local storage tenant-prefix paths).
 - WebSocket connect par JWT verify; device tokens revocable.
-- Screenshots: S3 presigned URLs, short expiry (≤15 min default).
+- Screenshots: local disk par (`LOCAL_STORAGE_DIR`), sirf authenticated backend endpoint se serve; short-lived signed token (≤15 min) replay/preview ke liye. Koi cloud bucket nahi.
 - Secrets sirf `.env` se — code mein kabhi hardcode nahi.
 - Step ledger append-only — tamper-evident audit trail.
 
@@ -633,7 +633,7 @@ Har step par pehle DOM/CDP try hoga, fail hone par Vision fallback:
 
 2. **Vision Path (fallback, jab DOM fail ho)**
    - Canvas/WebGL, shadow DOM, iframe, ya "button dikh raha hai par DOM mein nahi mil raha"
-   - Screenshot backend ko jata hai (S3 presigned upload)
+   - Screenshot backend ko HTTP upload hota hai → local disk par save; C1 (Akshar) local chalta hai, sirf C2 par image LLM ko jaati hai (§10–11)
    - LLM coordinates deta hai, client wahan tap/click karta hai
    - Extension: `chrome.tabs.captureVisibleTab`; Android: WebView bitmap capture
 
@@ -659,7 +659,7 @@ Extension ke liye tab open rehna chahiye; Android ke liye foreground service + n
 Muse extension v2.1.75 ke REA teardown (Part 7) ne hamare design ko 4 jagah pakka kiya — ye architecture mein ab lock hain:
 
 1. **Extension policy/serialization core Rust→WASM ho sakta hai** — Muse ka `hatch_browser_core_wasm` (6.5 MB, 25,080 functions, 102 exports) tab admission, 3 policy systems (header/blocked/navigation), aur protocol codec rakhta hai; JS sirf transport hai. Hamare liye: agar extension side ka ref/snapshot logic heavy hua, to wahi pattern — shared Rust crates backend ke saath (types ek jagah). Phase 1 mein decide hoga ki kitna WASM mein jayega; default TS hi rahega.
-2. **Live preview = screencast, history = S3** — Muse `Page.startScreencast` (jpeg frames) se live dikhata hai. Hamare liye dono paths: live preview ke liye screencast (ya periodic screenshot), permanent history ke liye S3 presigned. Screencast frames zstd-compressed (Muse ke paas zstd WASM hai — REA complete, Part 7.8).
+2. **Live preview = screencast, history = local disk** — Muse `Page.startScreencast` (jpeg frames) se live dikhata hai. Hamare liye dono paths: live preview ke liye screencast (ya periodic screenshot), permanent history ke liye local disk (`LOCAL_STORAGE_DIR`). Screencast frames zstd-compressed (Muse ke paas zstd WASM hai — REA complete, Part 7.8).
 3. **Policy revision/epoch optimistic locking** — Muse har policy update mein `expected_policy_revision` / `expected_control_epoch` check karta hai. Hamare domain policy + approval grants mein bhi: har update revision ke saath, stale write impossible (`UPDATE ... WHERE revision = $expected`).
 4. **Per-command budgets** — Muse ke `hostcommandrequest_withBudget` jaise: har command ke saath resource budget (timeout + payload cap) — hamare `maxSteps` (FR-S3) ka extension: per-step timeout, snapshot size cap, screenshot limits design mein lock.
 
@@ -675,7 +675,7 @@ Stack (standalone, is repo ke andar):
 - **sqlx** — PostgreSQL, compile-time checked queries; migrations via sqlx-cli
 - **serde** — JSON protocol (client ↔ server contract)
 - **jsonwebtoken** — JWT auth + refresh tokens
-- **reqwest** — LLM provider calls + S3 presigned PUT/GET
+- **reqwest** — LLM provider calls (NIM / Inferway)
 - **tracing** — structured logs/metrics (step latency, tokens)
 
 #### Module layout (Rust)
@@ -689,7 +689,7 @@ backend/
     ai/                      LLM client trait + prompt builders (DOM snapshot / vision)
     auth/                    JWT verify, tenant extractor/resolver
     browser_agent/           sessions, steps, approvals, ws gateway, usage metering
-    storage/                 S3 presigner helpers (screenshots)
+    storage/                 local file store (screenshots/DOM snapshots, tenant-prefix paths)
     common/                  errors (thiserror), DTO validation
 ```
 
@@ -790,7 +790,7 @@ Key points:
 type ClientToServer =
   | { type: 'session.create'; goal: string; client: 'EXTENSION'|'ANDROID'; url?: string }
   | { type: 'observe.dom'; sessionId: string; snapshot: DomSnapshot }
-  | { type: 'observe.vision'; sessionId: string; screenshotUrl: string }
+  | { type: 'observe.vision'; sessionId: string; screenshotRef: string /* step id; bytes HTTP upload se pehle save */ }
   | { type: 'step.result'; sessionId: string; stepId: string; ok: boolean; detail?: string }
   | { type: 'approval.reply'; sessionId: string; stepId: string; decision: 'ONCE'|'TASK'|'SITE'|'ALWAYS'|'DENY' }
   | { type: 'takeover'; sessionId: string }
@@ -808,7 +808,7 @@ type ServerToClient =
 2. Passwords, OTPs, card numbers kabhi LLM/server ko nahi jate — client-side redact
 3. Payment/submit/delete/send actions par mandatory approval gate
 4. Sensitive domains (banking, medical) default deny; tenant admin unblock kar sakta hai
-5. Screenshots S3 mein tenant-prefix path par, presigned URL short expiry
+5. Screenshots local disk par tenant-prefix path (`LOCAL_STORAGE_DIR/{tenant}/{session}/{step}`), authenticated endpoint se serve, short-lived signed token; cloud par kabhi nahi
 6. WebSocket connect par JWT verify; session ownership har step par re-check
 7. Step ledger append-only — audit trail ready
 
@@ -1008,15 +1008,14 @@ Teen levels hain: **Level 0 (Context)** → **Level 1 (System decomposition)** �
 ### Level 0 — Context Diagram
 
 System ek hi box hai. Bahar ke actors: user (extension/Android dono se), target websites,
-LLM provider, aur S3 storage.
+LLM provider(s) (NIM / Inferway), aur local disk storage (system ke andar, external actor nahi).
 
 ```mermaid
 flowchart LR
     subgraph EXT["External Entities / Actors"]
         U["👤 User<br/>(Operator / Admin / Viewer)"]
         WEB["🌐 Target Websites<br/>(form, portal, booking, shop)"]
-        LLM["🧠 LLM Provider<br/>(Anthropic / OpenAI / Gemini — TBD)"]
-        S3["🗄️ S3 Storage<br/>(screenshots, recordings)"]
+        LLM["🧠 LLM Provider<br/>(NVIDIA NIM / Inferway — OpenAI-compatible)"]
     end
 
     SYS["⚙️ Browser Agent SaaS System<br/>(backend + extension + android app)"]
@@ -1027,8 +1026,6 @@ flowchart LR
     WEB -- "page DOM, screenshots, responses" --> SYS
     SYS -- "snapshot + prompt (redacted)" --> LLM
     LLM -- "next action decision (ref / coordinates)" --> SYS
-    SYS -- "screenshot objects (presigned upload)" --> S3
-    S3 -- "presigned download URLs" --> SYS
 ```
 
 #### Level 0 mein data flows ki list
@@ -1041,7 +1038,7 @@ flowchart LR
 | F0.4 | Websites → System | Page DOM snapshot, screenshots, page state changes |
 | F0.5 | System → LLM | Redacted DOM snapshot / screenshot + goal + tool schema |
 | F0.6 | LLM → System | Next action (ref-based ya vision coordinates), step summary |
-| F0.7 | System ↔ S3 | Screenshot upload (presigned PUT), read URLs (presigned GET) |
+| F0.7 | System ↔ Local Disk | Screenshot/DOM snapshot write aur read (system ke andar, `LOCAL_STORAGE_DIR`) — external flow nahi |
 
 ---
 
@@ -1064,7 +1061,7 @@ flowchart TB
         SESS["📋 SessionService<br/>lifecycle + step ledger"]
         USE["📊 UsageMeterService<br/>steps/tokens, plan limits"]
         AI["🧠 AiClient<br/>prompt builders (DOM / Vision)"]
-        STO["🗄️ StorageService<br/>S3 presigner"]
+        STO["🗄️ StorageService<br/>local file store"]
     end
 
     LLM["🧠 LLM Provider (External)"]
@@ -1075,7 +1072,7 @@ flowchart TB
     D3[("D3 BrowserStep Ledger")]
     D4[("D4 Domain Policy +<br/>Approval Grants")]
     D5[("D5 Usage Meter")]
-    D6[("D6 Screenshots (S3 objects)")]
+    D6[("D6 Screenshots (local disk files)")]
 
     EXT -- "WSS: session.create, observe.dom/vision,<br/>step.result, approval.reply, takeover" --> GW
     AND -- "WSS: same protocol" --> GW
@@ -1101,7 +1098,7 @@ flowchart TB
     EXT -- "page actions on" --> WEB
     AND -- "page actions on" --> WEB
     STO --> D6
-    LOOP -- "screenshotUrl (presigned)" --> STO
+    LOOP -- "screenshotRef (step id)" --> STO
 ```
 
 #### Level 1 processes ki responsibility
@@ -1115,7 +1112,7 @@ flowchart TB
 | SessionService | Session create/status/step ledger append | Events har step se | Persistent audit trail (D2/D3) |
 | UsageMeterService | Steps/tokens atomic increment, plan limit check | Har step | Usage rows (D5), limit warnings |
 | AiClient | Prompt banana (DOM tree ya vision), schema-validated response parse | Snapshot + goal + history | Structured action decision |
-| StorageService | S3 presigned upload/download URLs | Screenshot bytes / key | Short-expiry URLs |
+| StorageService | Local disk write/read, tenant-prefix paths, signed-token serve | Screenshot bytes / step id | File path + short-lived serve token |
 
 ---
 
@@ -1135,8 +1132,8 @@ flowchart TD
         P2 --> P2V
         P2V -- "ha, elements mile (# try ≤ 2)" --> SNAP["DOM Snapshot"]
         P2V -- "nahi (canvas / shadow DOM /<br/>element nahi mila)" --> P2B["2b. Screenshot Capture<br/>Extension: captureVisibleTab<br/>Android: WebView bitmap"]
-        P2B --> UPLOAD["S3 Presigned Upload<br/>(tenant-prefix path)"]
-        UPLOAD --> SNAPV["Vision Snapshot<br/>(screenshotUrl)"]
+        P2B --> UPLOAD["HTTP Upload → Local Disk<br/>(tenant-prefix path)"]
+        UPLOAD --> SNAPV["Vision Snapshot<br/>(screenshotRef)"]
     end
 
     SNAP --> P3
@@ -1171,7 +1168,7 @@ flowchart TD
 #### Level 2 notes
 
 - **Har bounce server→client→server ek "step" hai** aur D3 ledger mein append-only record hota hai — kabhi update/delete nahi.
-- **Screenshot pehle S3 par jata hai**, server sirf presigned URL LLM ko deta hai (badi base64 payloads WebSocket par nahi).
+- **Screenshot pehle backend ko HTTP upload hota hai** (local disk par save, WebSocket par badi base64 payload nahi); WS par sirf `screenshotRef`. C1 Akshar local file padhta hai; C2 par hi image LLM provider ko jaati hai.
 - **Approval HOLD hai:** user jawab na de to action kabhi khud proceed nahi hota (FR-P4).
 - **Retry budget:** pehle 2 DOM tries, phir 1 vision try, phir takeover prompt — infinite loop impossible.
 - **Redaction client par hoti hai:** password/OTP/card snapshot banne se pehle hi mask ho jate hain; server ko kabhi milte hi nahi.
@@ -1210,7 +1207,7 @@ flowchart TD
 | D3 | BrowserStep Ledger | Append-only steps: seq, action, ref, approval, result, latency | Kabhi update/delete nahi |
 | D4 | Domain Policy + Approval Grants | Allow/block domains, once/task/site/always grants | Admin manage kare; grant expiry/scope ke saath |
 | D5 | Usage Meter | Per-tenant/user steps & tokens, plan limits | Atomic increment only |
-| D6 | Screenshots (S3) | Step screenshots, `tenantId/sessionId/stepId` prefix path | Presigned URL ≤15 min expiry |
+| D6 | Screenshots (local disk) | Step screenshots, `tenantId/sessionId/stepId` prefix path | Authenticated endpoint + signed token ≤15 min; retention policy se purge |
 
 ---
 
@@ -1765,6 +1762,8 @@ Final design is wireframe ke layout par banege — elements ki jagah aur hierarc
 > **Evidence:** 61 files inventoried, 9 JS parsed, 219,027 AST nodes, 126 findings, 138 graph nodes, 203 edges.
 > REA MCP is session mein connected nahi tha — CLI se analysis chala (`--detail summary --evidence_output`), jo skill ke hisaab se valid evidence path hai.
 
+> **Re-audit (11 Dec 2026):** same artifact (v2.1.75, sha256 `801851fa…7c52`) par REA 7.0.0 dobara chalaya — **61 files / 9 JS / 219,027 AST nodes / 126 findings: bilkul reproduce hue**, semantic limits 10x badhane par bhi same. `wasm-objdump` se **25,080 functions, 102 exports, 95 imports** confirm. `background.js` mein `Noise_XX_25519_AESGCM_SHA256`, `hatch.metaaivm.com/v1/noise`, `notary_token` aur §7.3-D ke routes (`/chat/stream`, `/fs/upload`, `/api/session/list`, …) present. Manifest permissions/host list same. **Limit:** REA coverage `partial` (semantic graph truncated, 2 sources `limited`; static analysis runtime execution prove nahi karta) — "26 endpoints" ka exact count is run mein alag se gina nahi gaya, sirf sample routes verify hue.
+
 ## 7.1 Artifact inventory (asli extension structure)
 
 | File | Size | Role |
@@ -1821,7 +1820,7 @@ Network-namespace calls: `chat.history`, `chat.history_window`, `chat.cancel`, `
 ## 7.4 Hamare design ke liye REA lessons (part 1–6 updates)
 
 1. **WASM core pattern validate hua:** Muse extension ka heavy logic (tab admission, CDP routing) Rust→WASM mein hai. Hum chaahein to extension ka DOM-snapshot/ref logic bhi Rust→WASM mein rakh sakte hain — backend Rust hai to same language reuse, types shared.
-2. **Screencast = live preview ka sahi tareeka:** `Page.startScreencast` jpeg frames — humare S3-preview design se alag, ye real-time hai. Hamare liye: live preview ke liye screencast, history ke liye S3 (dono paths valid hain).
+2. **Screencast = live preview ka sahi tareeka:** `Page.startScreencast` jpeg frames — humare S3-preview design se alag, ye real-time hai. Hamare liye: live preview ke liye screencast, history ke liye local disk (dono paths valid hain).
 3. **Native host + encrypted tunnel:** Muse extension seedha internet nahi jaata — pehle native host, phir Noise tunnel. Hamare liye simpler: extension seedha backend WS (JWT) — lekin attestation concept (per-request token) security section mein add karna chahiye.
 4. **`createIsolatedWorld` ×7:** content-script isolation ke liye — page ke JS se alag world. Humara content-script extractor bhi isolated world mein chalna chahiye (CSP/page interference kam).
 5. **`addScriptToEvaluateOnNewDocument`:** navigation se pehle script inject — observer ko page load se pehle ready rakhne ke liye. Humare Android DomBridge ke liye bhi same concept (WebViewClient onPageStarted par inject).
@@ -1941,7 +1940,7 @@ Network-namespace calls: `chat.history`, `chat.history_window`, `chat.cancel`, `
 
 7. **Serialization engine alag crate:** Muse ne encode/decode ko WASM exports banaya hai (compact + native-facts variants) — humare Rust backend mein bhi protocol codec ek alag module/crate hoga, taaki extension (TS) aur Android (Kotlin) dono same wire format use karein bina drift ke.
 8. **Budget inbuilt:** `withBudget` — har host command resource budget ke saath. Hamare `maxSteps` (FR-S3) ka extension: per-command timeouts + payload caps design mein add karna.
-9. **zstd compression:** Screenshots/snapshots compress karne ke liye zstd WASM — hamare liye: screenshot upload se pehle zstd/quality compress (S3 cost + latency dono kam). Rust mein `zstd` crate available hai.
+9. **zstd compression:** Screenshots/snapshots compress karne ke liye zstd WASM — hamare liye: screenshot upload se pehle zstd/quality compress (disk + latency dono kam). Rust mein `zstd` crate available hai.
 10. **Central blackhole sideband confirm:** Policy enforcement reporting sideband se hota hai — hamare ApprovalService ko bhoolna nahi chahiye: har policy decision ledger mein sideband record hoga (allowed/denied/expired ke saath, Part 7.5 navigation outcomes jaisa).
 
 ---
@@ -2357,7 +2356,7 @@ Upar wale Part 6 (Wireframe Spec) ka visual version. Neeche diya HTML source ek 
               </ul>
             </div>
             <div style="flex:1 1 220px;border:1px dashed var(--line);border-radius:12px;min-height:170px;display:grid;place-items:center;color:var(--muted);font-size:13px;text-align:center;padding:12px">
-              Step ka screenshot<br><span class="note">(S3 presigned URL · ≤15 min)</span>
+              Step ka screenshot<br><span class="note">(local file · signed token ≤15 min)</span>
             </div>
           </div>
         </div>
@@ -2414,6 +2413,8 @@ Upar wale Part 6 (Wireframe Spec) ka visual version. Neeche diya HTML source ek 
 | 10 Dec 2026 | REA teardown Part 7 mein lock: WASM pattern, screencast live preview, policy revision locking, per-command budgets | Evidence: Muse extension v2.1.75 (Part 7) |
 | 10 Dec 2026 | Native host (`com.meta.muse.endo`) hamare design mein **nahi** hoga — extension seedha backend WS (JWT) | Host is machine par installed hi nahi; simpler, attestation concept security mein add hoga |
 
+| 11 Dec 2026 | **Akshar = local vision engine (C1), TOON input / JSON output** | Owner decision — vision ke liye apna Rust OCR engine (laptop par backend ke saath; extension + APK dono screenshot backend ko bhejte hain); cloud VLM sirf C2 fallback. DOM LLM ko TOON mein, action strict JSON. Verified: tiled mode UI par 6/6 labels (Part 3 §10–11). |
+| 11 Dec 2026 | **Docs audit: S3/presigned purge** | Local-first lock ke baad bacha hua S3 text PRD, Architecture, DFD (Level 0/1/2, D6, F0.7) aur Checklist se hataya; screenshots ab HTTP upload → local disk → authenticated endpoint. Muse REA re-audit Part 7 mein (numbers reproduce hue). |
 | 11 Dec 2026 | **LLM Auto-Switcher & Multi-Provider Router** | Owner decision: "auto switcher system lagayenge... kuchh Inferway Qwen, kuchh NVIDIA NIM as per work and tokens". Multi-provider key pool (Inferway 1.5M free tier Qwen4-35B for fast/lightweight tasks + NVIDIA NIM 70B/72B for deep DOM/vision), with automatic 429 rate-limit fallback. |
 | 10 Dec 2026 | **Storage Policy: 100% LOCAL-FIRST (ZERO CLOUD)** | Owner decision — "sab locally device par save hoga no cloud"; S3 cloud dependency removed. Screenshots, step logs, session audit sab local disk (`storage/` directory ya local filesystem) aur local PostgreSQL mein save honge. |
 | 10 Dec 2026 | **LLM provider: NVIDIA NIM (OpenAI-compatible) + Continue-style customizable config** | Owner decision — "jaise tum chal rahe ho waisa hi"; base `https://integrate.api.nvidia.com/v1`, key `.env` se, DOM/vision models alag |

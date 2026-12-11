@@ -16,9 +16,9 @@ backend/
     ai/                      LLM client trait + prompt builders (DOM / Vision)
     auth/                    JWT verify, tenant extractor/resolver
     browser_agent/           sessions, steps, approvals, WS gateway, usage metering
-    storage/                 S3 presigner helpers (screenshots)
+    storage/                 local file store (screenshots/DOM snapshots)
     common/                  errors (thiserror), DTO validation
 ```
 
 Design details: `../docs/BROWSER_AGENT_COMPLETE.md` dekho (Part 3 Architecture).
-Sab secrets (DB URL, JWT secret, LLM keys, S3 keys) `.env` se aayenge — code mein kabhi hardcode nahi.
+Sab secrets (DB URL, JWT secret, LLM keys) `.env` se aayenge — code mein kabhi hardcode nahi.
