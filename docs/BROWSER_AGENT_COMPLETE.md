@@ -44,6 +44,23 @@ stack: Rust
 9. **Appendix A** — Visual Wireframe ka HTML source: isko `.html` file mein save karke browser mein kholo to saari screens dikhengi.
 10. **Appendix B/C** — Decision log aur changelog (documentation kayde ke liye).
 
+## Scope — PERSONAL MODE v1 (LOCKED 11 Dec 2026)
+
+Ye owner ka **personal project** hai, public SaaS nahi. **v1 = ek user, apna device, apni keys.** Part 2/3/5/6 mein jahan multi-tenant, roles, plans, billing, JWT ya signed-token likha hai, wo **`[SaaS-later]`** hai: v1 mein **nahi banega**, bas design future ke liye rakha hai (ek tenant_id column jodna kaafi hoga).
+
+| v1 mein RAKHO | v1 mein NAHI (`[SaaS-later]`) |
+|---|---|
+| Password/OTP/card fields LLM ko kabhi nahi (client-side redact) | Multi-tenant, workspaces, roles (Operator/Admin/Viewer) |
+| Payment/submit/delete/send par approval gate (agent galti + prompt-injection se bachav) | JWT + refresh tokens, signed URLs, tenant-prefix paths |
+| API keys sirf `.env` (laptop) / Keystore (phone), kabhi hardcode/log nahi | Plan limits, usage billing/dashboard, pricing |
+| `maxSteps` + token budget + loop guard (free quota bachane ko) | Admin domain allowlist UI, seats |
+| Server `127.0.0.1` par bind; laptop↔extension ke liye ek local shared token | Postgres, S3/cloud, hosted deployment |
+| Step ledger (append-only) + screenshots local disk par | Beta/external users |
+| Chhoti sensitive-domain blocklist (banking etc.), user edit kar sake | |
+
+**DB (v1): SQLite** — laptop daemon aur phone dono par (`agent-core` ledger). Postgres sirf SaaS-later; isse "dev DB" setup gate hat gaya. **Auth (v1):** laptop par ek static local token (`.env` `LOCAL_API_TOKEN`) jo extension aur daemon share karte hain; phone par koi auth nahi (standalone).
+
+
 ## Project Layout
 
 ```
@@ -118,7 +135,7 @@ browser-agent-saas/
   Phase 2 gate (Android MVP) se pehle.
 - [ ] Android **emulator ya physical device** decide — WebView CDP debugging ke liye (Phase 2). Recommendation: emulator pehle (fast iteration), physical device real-user verification ke liye.
 - [ ] Chrome browser available confirm (Brave chal jayega, lekin `chrome.debugger` warning banner behavior Chrome par verify karna padega)
-- [ ] **PostgreSQL database + user banaya** is project ke liye (dev DB) — Phase 0 gate. Steps (owner/admin karega, values `.env` mein jayengi, docs mein kabhi nahi):
+- [x] **DB: SQLite (v1)** — koi server/DB user setup nahi; file `LOCAL_STORAGE_DIR/agent.db`. `[SaaS-later]`: PostgreSQL (purana gate item hat gaya)
   ```sql
   CREATE USER browser_agent WITH PASSWORD '<owner-dega>';
   CREATE DATABASE browser_agent_dev OWNER browser_agent;
@@ -128,7 +145,7 @@ browser-agent-saas/
 
 ### 4. Architecture Lock-In (code se pehle)
 
-- [x] **Backend stack: RUST (DECIDED 10 Dec)** — axum (HTTP/WS) + tokio (runtime) + sqlx (Postgres) + serde (JSON) + reqwest (LLM provider calls). Muse ka browser-broker bhi Rust tha — proven choice
+- [x] **Backend stack: RUST (DECIDED 10 Dec)** — axum (HTTP/WS) + tokio (runtime) + sqlx (SQLite v1) + serde (JSON) + reqwest (LLM provider calls). Muse ka browser-broker bhi Rust tha — proven choice
 - [ ] **Multi-tenancy model** — `tenantId` (workspace) har query par; roles Admin/Operator/Viewer
 - [ ] **Shared protocol freeze** — `session.create / observe.dom / observe.vision / step.result / approval.reply / takeover` aur server actions (`action.dom / vision_click / navigate / session.done`) — DFD data dictionary ke hisaab se
 - [ ] **Element ref format** — super-selector style: `{frameId, backendNodeId, bbox, stableOrdinal}` (RESEARCH §7)
@@ -147,12 +164,12 @@ browser-agent-saas/
 ### 6. Backend Pre-Build — RUST (Phase 0 ke liye ready)
 
 - [x] **Rust toolchain ready** — rustc/cargo 1.100, rust-anything CLI installed (spec-first flow ready)
-- [ ] sqlx schema design review — `Tenant`, `User`, `BrowserSession`, `BrowserStep`, domain policy/grants, usage models (sqlx compile-time checked queries)
+- [ ] sqlx schema review — `BrowserSession`, `BrowserStep` (SQLite, single-user). `[SaaS-later]`: Tenant/User/domain policy/usage models
 - [ ] Migration strategy — sqlx-cli migrations (dev) — DB connection `.env` se
-- [ ] Auth approach lock — JWT + refresh (`jsonwebtoken` crate); tenant resolver axum middleware/extractor
-- [ ] WebSocket gateway plan — axum `ws` upgrade (tokio) `/browser-agent`, JWT verify on upgrade
+- [ ] Auth approach lock — v1: static `LOCAL_API_TOKEN` + `127.0.0.1` bind. `[SaaS-later]`: JWT + refresh, tenant resolver
+- [ ] WebSocket gateway plan — axum `ws` `/browser-agent` (laptop extension ↔ daemon), local token check on upgrade. Android: gateway nahi (standalone)
 - [ ] LLM client abstraction — provider switchable trait (reqwest): DOM prompt builder + Vision prompt builder alag
-- [ ] Usage metering design — atomic UPDATE (`SET steps_used = steps_used + 1 WHERE ... RETURNING`), per-plan limits table
+- [ ] Step/token budget design — atomic UPDATE (`steps_used + 1 ... RETURNING`), per-session `max_steps`/token cap. `[SaaS-later]`: per-plan limits table
 - [ ] **spec-first flow (rust-anything):** `rust-anything new backend/` se SPEC.md bane — main() pehle failing cases likhega, tum `spec approve` karoge, `spec check` green = done. MCP server bhi shuru mein wire hoga (skill Step 0)
 
 ### 7. Extension Pre-Build (Phase 1 ke liye ready)
@@ -189,7 +206,7 @@ browser-agent-saas/
 gate:
   product_decisions: done         # NIM + Continue-style config, universal, demo verify, name/pricing/beta defaults (10 Dec)
   owner_doc_review: pending       # Part 2/3/6 owner ne padhe hon
-  env_ready: pending              # dev DB + .env + (Phase 2 ke liye adb/device)
+  env_ready: pending              # .env + (Phase 2 ke liye adb/device)
   git_ready: done                 # git init + first commit 7d182b7
   architecture_lock_review: pending  # Sections 4, 6, 7, 8 owner review
   build_allowed: false            # sirf tab true jab upar sab done hon
@@ -218,7 +235,7 @@ gate:
 | Date | 10 Dec 2026 |
 | Status | Design / Documentation phase — code not started |
 | Clients | Chrome/Edge Extension (MV3) + Android Native App (Kotlin/WebView) |
-| Backend | **Rust** (axum + tokio + sqlx + PostgreSQL) (isi repo ka `backend/`) — spec-first, rust-anything flow |
+| Backend | **Rust** (axum + tokio + sqlx + SQLite v1; Postgres `[SaaS-later]`) (isi repo ka `backend/`) — spec-first, rust-anything flow |
 | Related docs | `Architecture (Part 3)` · `Research (Part 4)` · `DFD (Part 5)` · `Wireframe Spec (Part 6)` |
 
 ---
@@ -278,7 +295,7 @@ Ek **goal-based AI browser agent**, jo SaaS product ke roop mein milega:
 - G2: Android app se WebView browser mein wahi goals complete karna.
 - G3: DOM fail hone par Vision fallback se kaam aage badhana.
 - G4: Har sensitive action par approval + har session ka complete audit trail.
-- G5: Multi-tenant SaaS foundation — tenant isolation, usage metering, plan-based limits.
+- G5 `[SaaS-later]`: Multi-tenant SaaS foundation — tenant isolation, usage metering, plan-based limits. (v1 mein nahi — Personal Mode)
 - G6: Background tasks — app band ho to bhi scheduled/monitor tasks chalti rahein (Android foreground service / extension service worker).
 
 #### 3.2 Non-Goals (MVP mein nahi)
@@ -438,7 +455,7 @@ Priority: **P0** = MVP ke liye zaroori · **P1** = MVP ke right baad · **P2** =
 | FR-H3 | Session detail: steps timeline + har step ka screenshot (local disk, authenticated endpoint se serve) | P1 |
 | FR-H4 | Activity log Operator/Admin/Viewer ko unke role ke hisaab se dikhe | P1 |
 
-#### 7.7 Usage, Plans & Limits
+#### 7.7 Usage, Plans & Limits `[SaaS-later]` (v1: sirf per-session maxSteps/token budget)
 
 | ID | Requirement | Priority |
 |---|---|---|
@@ -665,16 +682,16 @@ Muse extension v2.1.75 ke REA teardown (Part 7) ne hamare design ko 4 jagah pakk
 
 Detail evidence: Part 7.1–7.9.
 
-### 3. Backend — RUST (axum + sqlx + tokio + PostgreSQL)
+### 3. Backend — RUST (axum + sqlx + tokio + SQLite) — Personal Mode v1
 
 > **DECIDED 10 Dec 2026: Backend Rust mein banega.** Ye koi TS port nahi hai — naya Rust backend spec-first flow se banega (rust-anything skill): pehle `spec/SPEC.md` + cases, owner approve karega, phir `spec check` green hone par hi app "done" hoga. (Muse ka browser-broker bhi Rust binary tha — proven pattern.)
 
 Stack (standalone, is repo ke andar):
 - **axum** — HTTP + WebSocket gateway (tokio runtime par)
 - **tokio** — async runtime, background tasks, har session loop ek independent task
-- **sqlx** — PostgreSQL, compile-time checked queries; migrations via sqlx-cli
+- **sqlx** — SQLite (v1), compile-time checked queries; migrations via sqlx-cli. `[SaaS-later]`: PostgreSQL
 - **serde** — JSON protocol (client ↔ server contract)
-- **jsonwebtoken** — JWT auth + refresh tokens
+- **Auth (v1)** — ek static `LOCAL_API_TOKEN` (constant-time compare), `127.0.0.1` bind. `[SaaS-later]`: `jsonwebtoken` JWT + refresh
 - **reqwest** — LLM provider calls (NIM / Inferway)
 - **tracing** — structured logs/metrics (step latency, tokens)
 
@@ -687,46 +704,43 @@ backend/
   src/
     main.rs                  axum server bootstrap (failing cases until app written)
     ai/                      LLM client trait + prompt builders (DOM snapshot / vision)
-    auth/                    JWT verify, tenant extractor/resolver
+    auth/                    static local token check  [SaaS-later: JWT, tenant resolver]
     browser_agent/           sessions, steps, approvals, ws gateway, usage metering
-    storage/                 local file store (screenshots/DOM snapshots, tenant-prefix paths)
+    storage/                 local file store (screenshots/DOM snapshots) — `LOCAL_STORAGE_DIR/{session}/{step}`
     common/                  errors (thiserror), DTO validation
 ```
 
 #### DB models (sqlx — compile-time checked)
 
 ```sql
-CREATE TABLE tenants (
-  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  name        TEXT NOT NULL,
-  plan        TEXT NOT NULL DEFAULT 'FREE',
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
+-- v1 (SQLite): single user, no tenants. [SaaS-later]: add tenants table + tenant_id on sessions.
 CREATE TABLE browser_sessions (
-  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id   UUID NOT NULL REFERENCES tenants(id),
-  user_id     TEXT NOT NULL,
+  id          TEXT PRIMARY KEY,          -- uuid
   client      TEXT NOT NULL,             -- EXTENSION | ANDROID
   goal        TEXT NOT NULL,
   status      TEXT NOT NULL DEFAULT 'RUNNING',
   site_host   TEXT,
-  steps_used  INT NOT NULL DEFAULT 0,
-  max_steps   INT NOT NULL DEFAULT 30,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+  steps_used  INTEGER NOT NULL DEFAULT 0,
+  max_steps   INTEGER NOT NULL DEFAULT 30,
+  tokens_used INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
-CREATE INDEX idx_sessions_tenant_created ON browser_sessions(tenant_id, created_at DESC);
+CREATE INDEX idx_sessions_created ON browser_sessions(created_at DESC);
 
 CREATE TABLE browser_steps (
-  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  session_id  UUID NOT NULL REFERENCES browser_sessions(id) ON DELETE CASCADE,
-  seq         INT NOT NULL,
+  id          TEXT PRIMARY KEY,
+  session_id  TEXT NOT NULL REFERENCES browser_sessions(id) ON DELETE CASCADE,
+  seq         INTEGER NOT NULL,
   action      TEXT NOT NULL,             -- CLICK | TYPE | NAVIGATE | SCROLL | VISION_CLICK
   target_ref  TEXT,
+  provider    TEXT,                      -- router: which provider/model/key label served this step
+  model       TEXT,
+  tokens      INTEGER,
   approval    TEXT NOT NULL DEFAULT 'NOT_REQUIRED',
   result      TEXT,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  screenshot  TEXT,                      -- relative path under LOCAL_STORAGE_DIR
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (session_id, seq)
 );
 ```
@@ -742,8 +756,8 @@ CREATE TABLE browser_steps (
 
 #### Concurrency (Rust mein)
 
-- Har session loop independent tokio task; DB writes sqlx transactions mein
-- Usage increment atomic: `UPDATE ... SET steps_used = steps_used + 1 WHERE id=$1 AND steps_used < max_steps RETURNING steps_used` — limit check DB level par
+- Har session loop independent tokio task; DB writes sqlx transactions mein (SQLite WAL mode)
+- Step budget atomic: `UPDATE browser_sessions SET steps_used = steps_used + 1 WHERE id=? AND steps_used < max_steps RETURNING steps_used` — limit check DB level par
 - Step append unique `(session_id, seq)` constraint se idempotent
 
 ### 4. Client 1 — Browser Extension (MV3, TypeScript)
@@ -805,15 +819,21 @@ type ServerToClient =
   | { type: 'session.done'; summary: string }
 ```
 
-### 7. Security Rules (non-negotiable)
+### 7. Security Rules (Personal Mode v1)
 
-1. Har DB query mein `tenantId` filter — cross-tenant session access impossible
-2. Passwords, OTPs, card numbers kabhi LLM/server ko nahi jate — client-side redact
-3. Payment/submit/delete/send actions par mandatory approval gate
-4. Sensitive domains (banking, medical) default deny; tenant admin unblock kar sakta hai
-5. Screenshots local disk par tenant-prefix path (`LOCAL_STORAGE_DIR/{tenant}/{session}/{step}`), authenticated endpoint se serve, short-lived signed token; cloud par kabhi nahi
-6. WebSocket connect par JWT verify; session ownership har step par re-check
-7. Step ledger append-only — audit trail ready
+**Non-negotiable (agent aur third-party LLM se bachav):**
+1. Passwords, OTPs, card numbers kabhi LLM ko nahi jate — client-side redact (`[REDACTED:password]`)
+2. Payment/submit/delete/send actions par approval gate; timeout par HOLD, auto-approve kabhi nahi
+3. API keys sirf `.env` (laptop) / Android Keystore (phone); kabhi hardcode, commit ya log nahi
+4. `maxSteps` + token budget + same-action-3-baar loop guard → takeover
+5. Step ledger append-only (debug/replay ke liye)
+6. Screenshots/DOM snapshots sirf local disk par; login/payment pages ka screenshot cloud VLM ko nahi (C1 local ya takeover)
+
+**Light-weight (personal device ke liye kaafi):**
+7. Laptop daemon `127.0.0.1` par bind; extension ↔ daemon ek static `LOCAL_API_TOKEN`
+8. Chhoti sensitive-domain blocklist (banking/medical), user khud edit kare
+
+`[SaaS-later]` (v1 mein nahi): tenant filter har query par, JWT/WebSocket ownership re-check, signed tokens/tenant-prefix paths, admin unblock, RBAC.
 
 ### 8. Build Phases
 
@@ -2448,6 +2468,7 @@ Upar wale Part 6 (Wireframe Spec) ka visual version. Neeche diya HTML source ek 
 | 10 Dec 2026 | Native host (`com.meta.muse.endo`) hamare design mein **nahi** hoga — extension seedha backend WS (JWT) | Host is machine par installed hi nahi; simpler, attestation concept security mein add hoga |
 
 | 11 Dec 2026 | **Akshar = local vision engine (C1), TOON input / JSON output** | Owner decision — vision ke liye apna Rust OCR engine (laptop par backend ke saath; extension + APK dono screenshot backend ko bhejte hain); cloud VLM sirf C2 fallback. DOM LLM ko TOON mein, action strict JSON. Verified: tiled mode UI par 6/6 labels (Part 3 §10–11). |
+| 11 Dec 2026 | **PERSONAL MODE v1** | Owner: "personal project, itna complex security kyun" — v1 single-user: SQLite (Postgres hata), static local token (JWT/tenant/signed-token hata), plans/billing/roles/multi-tenant `[SaaS-later]`. Rakha: redaction, approval gate, keys in .env/Keystore, step budget, local-only storage. Part 3 §7 rewrite. |
 | 11 Dec 2026 | **Android STANDALONE (no LAN/laptop)** | Owner decision — phone par agent loop on-device (shared Rust `agent-core` ya Kotlin fallback), LLM seedha HTTPS, storage app-private, keys Keystore; phone C1 vision alag (Akshar port unverified, §12). |
 | 11 Dec 2026 | **Docs audit: S3/presigned purge** | Local-first lock ke baad bacha hua S3 text PRD, Architecture, DFD (Level 0/1/2, D6, F0.7) aur Checklist se hataya; screenshots ab HTTP upload → local disk → authenticated endpoint. Muse REA re-audit Part 7 mein (numbers reproduce hue). |
 | 11 Dec 2026 | **LLM Auto-Switcher & Multi-Provider Router** | Owner decision: "auto switcher system lagayenge... kuchh Inferway Qwen, kuchh NVIDIA NIM as per work and tokens". Multi-provider key pool (Inferway 1.5M free tier Qwen4-35B for fast/lightweight tasks + NVIDIA NIM 70B/72B for deep DOM/vision), with automatic 429 rate-limit fallback. |
@@ -2456,7 +2477,7 @@ Upar wale Part 6 (Wireframe Spec) ka visual version. Neeche diya HTML source ek 
 | 10 Dec 2026 | **Scope: fully universal** — koi fixed flow/site nahi; verify apni demo sites par | Owner decision — dynamic universal product |
 | 10 Dec 2026 | Name/pricing/beta defaults: working title, pricing Phase 4 gate, beta = owner workspace pehle | Owner ne bola "socha nahi hai" — defaults lock kiye, Phase 4 par revisit |
 
-**Ab koi pending product decision nahi hai** (Part 1 Section 1 sab tick). Baaki gate items sirf setup: dev DB + `.env` values + owner doc review + adb/device (Phase 2).
+**Ab koi pending product decision nahi hai** (Part 1 Section 1 sab tick). Baaki gate items sirf setup: `.env` values (NIM key) + owner doc review + adb/device (Phase 2).
 
 ---
 
