@@ -829,6 +829,63 @@ type ServerToClient =
 - **Name/pricing/beta:** working title `browser-agent-saas`; pricing + external beta Phase 4 gate par; beta shuru mein sirf owner workspace.
 - Detail: PRD §14 (locked) · `backend/.env.example` template.
 
+### 10. LLM Auto-Switcher & Key Pool (11 Dec 2026, DRAFT — feasibility review pending)
+
+Ek provider ki jagah **router** jo task, token size aur rate-limit dekh kar provider/model/key chunta hai. Dono providers OpenAI-compatible hain, isliye ek hi adapter + alag base URL.
+
+| Tier | Kab | Default route |
+|---|---|---|
+| A: Fast | chhota prompt (< `ROUTER_FAST_TOKEN_LIMIT`), simple click/verify | Inferway Qwen (free tier) |
+| B: Deep | complex form, ambiguous DOM, replan after failure | NVIDIA NIM Llama 3.3 70B |
+| C1: Local vision | DOM fail, element par visible text hai | **Akshar** (local, offline): screenshot → word boxes → label match → bbox center click |
+| C2: Cloud vision | C1 fail / icon-only / canvas / chart | NIM Qwen2.5-VL 72B / Inferway vision |
+
+**Failover:** 429/402/5xx par next key, phir next provider; cooldown per key (Retry-After ya exponential backoff). Saari keys cooldown mein ho to step fail na ho: session `paused` + user ko clear error.
+
+**Invariants:**
+- Storage 100% local; sirf prompt (cleaned DOM / screenshot) LLM provider ko jaata hai. Provider switch hone par bhi redaction rules same lagenge (passwords/tokens kabhi prompt mein nahi).
+- Keys sirf `.env` se, kabhi hardcode ya log nahi.
+- Har step ke trace mein `provider`, `model`, `key_id` (hash nahi, label), tokens, latency save hota hai (replay/debug ke liye).
+- Router ek trait (`LlmProvider`) ke peeche; Phase 0 mein sirf NIM, switcher Phase 1+ mein.
+
+**Token format (TOON in, JSON out):**
+- **Input:** cleaned DOM (uniform rows: `ref, role, name, state`) LLM ko **TOON** mein jaata hai: keys ek baar header mein, har row sirf values. Expected bachat ~30-50% vs JSON (andaza, Phase 0 benchmark se confirm hoga). Prompt mein ek chhota TOON example rahega.
+- **Output:** agent ka action **strict JSON** (JSON mode/schema) — chhota payload, parse reliability zyada, sab tiers par same schema. Parse fail → 1 retry → upar wale tier par escalate.
+- **Screenshots (Tier C):** TOON ka asar nahi; image tokens alag.
+- **Phase 0 benchmark:** ek asli page ka DOM JSON vs TOON — token count + planner accuracy dono par. TOON tabhi default jab accuracy barabar ho. Rust encoder: existing crate verify karo, warna chhota custom encoder (flat uniform rows).
+
+### 11. Akshar — Local Vision Engine (C1) (11 Dec 2026, DRAFT)
+
+**Akshar** = owner ka apna Rust offline document/OCR engine (repo: `sarvasva-dev/akshar`, local path `~/projects/minor project/mirage ai`). Single binary (~9.85 MB), axum HTTP server, on-device model (Cactus runtime `.cact`) — 0 cloud, 0 per-page fee. Output mein `WordBox { text, bbox:[x0,y0,x1,y1] }` milta hai.
+
+**Kaam:** "Submit button kahan hai?" → screenshot par OCR → text match → bbox center `(x,y)` → `vision_click`. LLM call zero, screenshot machine se bahar nahi jaata. **Limit:** icon-only buttons, charts, maps, "ye kya dikh raha hai" — ye C2 (cloud VLM) ka kaam.
+
+**Architecture (laptop + Android dono):**
+```
+Extension (laptop) ──screenshot──┐
+                                 ├─► Rust backend (laptop) ──localhost──► Akshar (/ocr, /describe)
+Android APK ──screenshot (LAN)───┘            │
+                                              └─ C1 miss ─► C2 cloud VLM (NIM / Inferway)
+```
+- Akshar sirf **laptop par backend ke saath** chalta hai. Dono clients (extension + APK) screenshot backend ko bhejte hain — protocol wahi `observe.vision`. **Android par Akshar port nahi karna padega.**
+- Backend `AkSharClient` (HTTP, `localhost`) se call karta hai; config `.env`: `AKSHAR_URL`, `AKSHAR_LIB_PATH`, `AKSHAR_MODEL_PATH`, `VISION_C1_MIN_CONFIDENCE`.
+- **Decision rule:** DOM 2 tries fail → C1 (Akshar) 1 try → verify → fail ho to C2 → fail ho to takeover. Coordinates hamesha client ke viewport/device-pixel-ratio mein convert hote hain (screenshot scale ke hisaab se).
+- Same text multiple jagah ho (e.g. 2 "Submit") → ambiguous: C2 ya user se poochho, guess mat karo.
+- Sensitive pages (login/payment) par bhi C1 pehle — yahi privacy ke liye best hai, cloud tak jaana hi na pade.
+
+**Open risks / pehle verify karo:**
+- ✅ **Verified (11 Dec 2026, dev laptop):** engine `libcactus.so` (1.9 MB) + model `ocr_v1.cact` (21 MB) present; CLI binary `dist/akshar-linux-x86_64` chalta hai, `--json` mein `lines[].bbox` + `confidence` deta hai. Chhota model → RAM concern nahi.
+- ✅ **UI-screenshot test (synthetic login page, 6 labels, light/dark/small font):**
+  - `--mode ocr/auto` (~230-270 ms): plain text labels 4/4 sahi, bbox accurate (click point label ke andar), **par filled/outlined buttons 0/2 miss** (garbage text, e.g. "EE [80"); small font mein button lines gayab.
+  - `--mode tiled` / `vision` (~1.0-1.4 s): light + dark mein **6/6 labels, buttons bhi**.
+  - **Rule:** C1 hamesha `tiled` mode se (buttons chahiye); fast `ocr` mode sirf plain-text label ke liye. Latency budget ~1.2 s — vision ≤4s target mein fit.
+- ⚠️ **Abhi nahi naapa:** real sites ke screenshots, chhota font + tiled, icon-only buttons, Hindi UI, HiDPI scaling. Test synthetic tha (ek font, 900x520) — Phase 3 eval set mein asli screenshots se confirm karo.
+- Phone par on-device Akshar baad ki baat (Android build, NDK, model size) — Phase 5+ optional; abhi LAN-through-laptop.
+- Phone ko laptop backend tak LAN par pahunchna hoga (same Wi-Fi); latency target ≤4s vision step abhi bhi apply.
+- Akshar repo mein 10 uncommitted changes hain — pin ek commit/tag jo hum use karte hain.
+
+**Open risks:** Inferway model IDs/free-tier limits unverified; free-tier par screenshots/DOM bhejna privacy-wise sochna hai; tiers ke beech JSON-output quality alag ho sakti hai (schema + retry + escalate se handle).
+
 
 
 ---
@@ -2357,6 +2414,7 @@ Upar wale Part 6 (Wireframe Spec) ka visual version. Neeche diya HTML source ek 
 | 10 Dec 2026 | REA teardown Part 7 mein lock: WASM pattern, screencast live preview, policy revision locking, per-command budgets | Evidence: Muse extension v2.1.75 (Part 7) |
 | 10 Dec 2026 | Native host (`com.meta.muse.endo`) hamare design mein **nahi** hoga — extension seedha backend WS (JWT) | Host is machine par installed hi nahi; simpler, attestation concept security mein add hoga |
 
+| 11 Dec 2026 | **LLM Auto-Switcher & Multi-Provider Router** | Owner decision: "auto switcher system lagayenge... kuchh Inferway Qwen, kuchh NVIDIA NIM as per work and tokens". Multi-provider key pool (Inferway 1.5M free tier Qwen4-35B for fast/lightweight tasks + NVIDIA NIM 70B/72B for deep DOM/vision), with automatic 429 rate-limit fallback. |
 | 10 Dec 2026 | **Storage Policy: 100% LOCAL-FIRST (ZERO CLOUD)** | Owner decision — "sab locally device par save hoga no cloud"; S3 cloud dependency removed. Screenshots, step logs, session audit sab local disk (`storage/` directory ya local filesystem) aur local PostgreSQL mein save honge. |
 | 10 Dec 2026 | **LLM provider: NVIDIA NIM (OpenAI-compatible) + Continue-style customizable config** | Owner decision — "jaise tum chal rahe ho waisa hi"; base `https://integrate.api.nvidia.com/v1`, key `.env` se, DOM/vision models alag |
 | 10 Dec 2026 | **Scope: fully universal** — koi fixed flow/site nahi; verify apni demo sites par | Owner decision — dynamic universal product |
