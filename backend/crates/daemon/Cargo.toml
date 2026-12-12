@@ -1,0 +1,33 @@
+[package]
+name = "browser-agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Local daemon: WebSocket gateway for the extension, SQLite ledger, dashboard"
+
+[[bin]]
+name = "browser-agent"
+path = "src/main.rs"
+
+[dependencies]
+agent-core = { path = "../agent-core" }
+anyhow.workspace = true
+async-trait.workspace = true
+base64.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+axum = { version = "0.8", features = ["ws"] }
+futures = "0.3"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "macros", "migrate"] }
+tower-http = { version = "0.6", features = ["cors"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+dotenvy = "0.15"
+subtle = "2"
+
+[dev-dependencies]
+tokio-tungstenite = "0.26"
+reqwest.workspace = true

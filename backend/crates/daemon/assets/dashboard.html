@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Browser Agent — Dashboard</title>
+<style>
+:root{--bg:#0f1115;--panel:#171a21;--line:#262b36;--text:#e6e8ee;--muted:#8b93a7;--accent:#7c6cff;--ok:#22c55e;--bad:#ef4444;--warn:#f59e0b}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7fb;--panel:#fff;--line:#e3e6ee;--text:#1b1f2a;--muted:#667085}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--text)}
+header{display:flex;align-items:center;gap:16px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:2}
+header h1{font-size:16px;margin:0}header nav{display:flex;gap:4px;margin-left:auto}
+header nav button{background:none;border:0;color:var(--muted);padding:8px 12px;border-radius:8px;cursor:pointer;font:inherit}
+header nav button.on{background:var(--line);color:var(--text)}
+main{max-width:1200px;margin:auto;padding:24px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+tr.click{cursor:pointer}tr.click:hover{background:var(--line)}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;background:var(--line)}
+.DONE{color:var(--ok)}.FAILED{color:var(--bad)}.RUNNING,.WAITING_APPROVAL,.WAITING_USER{color:var(--accent)}.TAKEN_OVER,.STOPPED{color:var(--warn)}
+input,textarea{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit}
+button.btn{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:9px 14px;font:inherit;font-weight:600;cursor:pointer}
+button.ghost{background:none;border:1px solid var(--line);color:var(--text)}
+.muted{color:var(--muted)}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.steps li{margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:10px;list-style:none}
+.steps{padding:0}.shot{max-width:100%;border-radius:8px;margin-top:8px;border:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.kpi b{display:block;font-size:22px}code{background:var(--line);padding:1px 6px;border-radius:6px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>🤖 Browser Agent</h1><span class="muted" id="health">…</span>
+  <nav><button data-v="sessions" class="on">Sessions</button><button data-v="settings">Settings</button></nav>
+</header>
+<main>
+  <section id="login" class="card hidden">
+    <h3>Connect</h3>
+    <p class="muted">Paste the <code>LOCAL_API_TOKEN</code> from <code>backend/.env</code>. It is stored only in this browser.</p>
+    <div class="row"><input id="tok" type="password" placeholder="LOCAL_API_TOKEN" style="max-width:420px"><button class="btn" id="save">Save</button></div>
+  </section>
+
+  <section id="v-sessions">
+    <div class="grid" id="kpis"></div>
+    <div class="card">
+      <div class="row" style="margin-bottom:8px"><input id="q" placeholder="Search goal or site…" style="max-width:360px"><button class="btn ghost" id="reload">Refresh</button></div>
+      <table><thead><tr><th>Status</th><th>Goal</th><th>Site</th><th>Client</th><th>Steps</th><th>Tokens</th><th>When</th></tr></thead><tbody id="rows"></tbody></table>
+      <p class="muted" id="empty" style="display:none">Abhi tak koi session nahi. Extension ke sidepanel se pehla task start karo.</p>
+    </div>
+  </section>
+
+  <section id="v-detail" class="hidden">
+    <button class="btn ghost" id="back">← Back</button>
+    <div class="card" id="dhead" style="margin-top:12px"></div>
+    <ul class="steps" id="dsteps"></ul>
+  </section>
+
+  <section id="v-settings" class="hidden">
+    <div class="card"><h3>LLM router</h3><div id="cfg" class="muted">…</div>
+      <p class="muted">Keys / models change karne ke liye <code>backend/.env</code> edit karke daemon restart karo (keys yahan kabhi nahi dikhte).</p></div>
+    <div class="card"><h3>Sensitive domain blocklist</h3>
+      <p class="muted">Ek line mein ek pattern: <code>bank.com</code> (domain + subdomains), <code>*.bank</code> (suffix), <code>*netbanking*</code> (contains). Agent in sites par kaam nahi karega.</p>
+      <textarea id="bl" rows="8"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn" id="blsave">Save blocklist</button><span id="blmsg" class="muted"></span></div></div>
+    <div class="card"><h3>Saved approvals</h3><div id="grants" class="muted">…</div>
+      <button class="btn ghost" id="gclear" style="margin-top:8px">Revoke all</button></div>
+    <div class="card"><h3>Token</h3><button class="btn ghost" id="logout">Forget token in this browser</button></div>
+  </section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+let token = localStorage.getItem('ba_token') || '';
+let blRev = 0;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path, opts = {}) {
+  const r = await fetch(path, {...opts, headers: {...(opts.headers||{}), Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'}});
+  if (r.status === 401) { showLogin(); throw new Error('unauthorized'); }
+  if (!r.ok) throw new Error(await r.text());
+  return r.status === 204 ? null : (r.headers.get('content-type')||'').includes('json') ? r.json() : r.blob();
+}
+function showLogin(){ $('#login').classList.remove('hidden'); }
+function ago(t){ const d=(Date.now()-new Date(t))/1000; if(d<60)return 'abhi'; if(d<3600)return Math.floor(d/60)+'m pehle'; if(d<86400)return Math.floor(d/3600)+'h pehle'; return new Date(t).toLocaleString(); }
+function view(v){ for (const s of ['sessions','detail','settings']) $('#v-'+s).classList.toggle('hidden', s!==v);
+  document.querySelectorAll('header nav button').forEach(b=>b.classList.toggle('on', b.dataset.v===v || (v==='detail'&&b.dataset.v==='sessions')));
+  if(v==='settings') loadSettings(); }
+document.querySelectorAll('header nav button').forEach(b=>b.onclick=()=>{ view(b.dataset.v); if(b.dataset.v==='sessions') loadSessions(); });
+
+async function health(){ try{ const h = await (await fetch('/health')).json();
+  $('#health').textContent = `v${h.version} · LLM ${h.llmConfigured?'✓':'✕ (set keys in .env)'} · vision ${h.visionConfigured?'✓':'—'} · local OCR ${h.localOcr?'✓':'—'} · ${h.running} running`; }catch{ $('#health').textContent='daemon offline'; } }
+
+async function loadSessions(){
+  if(!token) return showLogin();
+  const {sessions} = await api('/v1/sessions?limit=200&q=' + encodeURIComponent($('#q').value));
+  const done = sessions.filter(s=>s.status==='DONE').length, tokens = sessions.reduce((a,s)=>a+s.tokensUsed,0), steps = sessions.reduce((a,s)=>a+s.stepsUsed,0);
+  $('#kpis').innerHTML = [['Sessions',sessions.length],['Success rate',sessions.length?Math.round(done*100/sessions.length)+'%':'—'],['Steps',steps],['Tokens',tokens.toLocaleString()]]
+    .map(([k,v])=>`<div class="card kpi"><span class="muted">${k}</span><b>${v}</b></div>`).join('');
+  $('#rows').innerHTML = sessions.map(s=>`<tr class="click" data-id="${esc(s.id)}"><td><span class="pill ${esc(s.status)}">${esc(s.status)}</span></td><td>${esc(s.goal)}<div class="muted">${esc(s.summary||'')}</div></td><td>${esc(s.siteHost||'—')}</td><td>${esc(s.client)}</td><td>${s.stepsUsed}/${s.maxSteps}</td><td>${s.tokensUsed}</td><td class="muted">${ago(s.createdAt)}</td></tr>`).join('');
+  $('#empty').style.display = sessions.length ? 'none' : 'block';
+  document.querySelectorAll('tr.click').forEach(tr=>tr.onclick=()=>openSession(tr.dataset.id));
+}
+async function openSession(id){
+  view('detail');
+  const {session:s, steps} = await api('/v1/sessions/'+id);
+  $('#dhead').innerHTML = `<div class="row"><span class="pill ${esc(s.status)}">${esc(s.status)}</span><b>${esc(s.goal)}</b></div>
+    <p>${esc(s.summary||'')}</p><p class="muted">${esc(s.siteHost||'')} · ${esc(s.client)} · ${s.stepsUsed} steps · ${s.tokensUsed} tokens · ${new Date(s.createdAt).toLocaleString()}</p>
+    <button class="btn ghost" id="del">Delete session</button>`;
+  $('#del').onclick = async()=>{ if(confirm('Delete this session and its screenshots?')){ await api('/v1/sessions/'+id,{method:'DELETE'}); view('sessions'); loadSessions(); } };
+  $('#dsteps').innerHTML = steps.map(st=>`<li><div class="row"><b>${st.seq}. ${esc(st.description||st.action)}</b><span class="pill ${st.ok?'DONE':'FAILED'}">${st.ok?'ok':'fail'}</span>${st.approval!=='NOT_REQUIRED'?`<span class="pill">approval: ${esc(st.approval)}</span>`:''}</div>
+    ${st.thought?`<div class="muted">💭 ${esc(st.thought)}</div>`:''}<div class="muted">${esc(st.url||'')} · ${esc(st.provider||'')} ${esc(st.model||'')} ${st.keyLabel?'('+esc(st.keyLabel)+')':''} · ${st.tokens||0} tok · ${esc(st.result||'')}</div>
+    ${st.screenshot?`<img class="shot" data-src="${esc(st.screenshot)}" alt="screenshot step ${st.seq}">`:''}</li>`).join('') || '<p class="muted">No steps recorded.</p>';
+  for (const img of document.querySelectorAll('img[data-src]')) { try { const b = await api('/v1/screenshots/'+img.dataset.src); img.src = URL.createObjectURL(b); } catch {} }
+}
+async function loadSettings(){
+  if(!token) return showLogin();
+  const c = await api('/v1/config');
+  $('#cfg').innerHTML = (c.providers.length ? '<table><tr><th>Provider</th><th>Keys</th><th>Fast</th><th>Deep</th><th>Vision</th></tr>' + c.providers.map(p=>`<tr><td>${esc(p.name)}<div class="muted">${esc(p.baseUrl)}</div></td><td>${p.keys}</td><td>${esc(p.fast||'—')}</td><td>${esc(p.deep||'—')}</td><td>${esc(p.vision||'—')}</td></tr>`).join('') + '</table>' : '<b>No provider configured.</b>')
+    + `<p>Strategy: <code>${esc(c.strategy)}</code> · fallback ${c.autoFallback?'on':'off'} · max steps ${c.maxSteps} · Akshar: ${esc(c.aksharUrl||'off')}</p>`;
+  const b = await api('/v1/settings/blocklist'); blRev = b.revision; $('#bl').value = b.domains.join('\n');
+  const g = await api('/v1/grants');
+  $('#grants').innerHTML = g.grants.length ? g.grants.map(x=>`<div>${esc(x.category)} — ${esc(x.host||'all sites')}</div>`).join('') : 'Koi saved approval nahi.';
+}
+$('#blsave').onclick = async()=>{ try{ const r = await api('/v1/settings/blocklist',{method:'PUT',body:JSON.stringify({domains:$('#bl').value.split('\n'),revision:blRev})}); blRev=r.revision; $('#blmsg').textContent='Saved ✓'; }catch(e){ $('#blmsg').textContent=e.message; } };
+$('#gclear').onclick = async()=>{ await api('/v1/grants',{method:'DELETE'}); loadSettings(); };
+$('#logout').onclick = ()=>{ localStorage.removeItem('ba_token'); token=''; showLogin(); };
+$('#save').onclick = ()=>{ token = $('#tok').value.trim(); localStorage.setItem('ba_token', token); $('#login').classList.add('hidden'); loadSessions(); };
+$('#reload').onclick = loadSessions; $('#q').oninput = ()=>{ clearTimeout(window._t); window._t=setTimeout(loadSessions,250); };
+$('#back').onclick = ()=>{ view('sessions'); loadSessions(); };
+health(); setInterval(health, 5000);
+if (token) loadSessions(); else showLogin();
+</script>
+</body>
+</html>

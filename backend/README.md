@@ -1,24 +1,33 @@
-# backend/ — Rust (Phase 0)
+# backend/ — Rust daemon + `agent-core`
 
-Backend **Rust** mein banega (decided 10 Dec 2026): axum + tokio + sqlx + PostgreSQL.
-
-Spec-first flow (rust-anything skill): pehle `spec/SPEC.md` + cases banenge,
-owner approve karega, phir code — `spec check` green hone par hi app "done" hoga.
-MCP server bhi shuru mein wire hoga (skill Step 0, local-only).
-
-Planned structure:
 ```
 backend/
-  Cargo.toml                 workspace: bin `browser-agent` + lib crates
-  spec/                      rust-anything SPEC.md + cases/ + RULES.md
-  src/
-    main.rs                  axum server bootstrap
-    ai/                      LLM client trait + prompt builders (DOM / Vision)
-    auth/                    JWT verify, tenant extractor/resolver
-    browser_agent/           sessions, steps, approvals, WS gateway, usage metering
-    storage/                 local file store (screenshots/DOM snapshots)
-    common/                  errors (thiserror), DTO validation
+  Cargo.toml                    workspace
+  crates/agent-core/            agent loop, LLM auto-switcher + key pool, TOON, redaction, policy, Akshar C1 client
+  crates/daemon/                `browser-agent` bin: axum WS gateway, SQLite ledger, REST, dashboard, demo pages
+  spec/SPEC.md                  contract + case → test mapping
 ```
 
-Design details: `../docs/BROWSER_AGENT_COMPLETE.md` dekho (Part 3 Architecture).
-Sab secrets (DB URL, JWT secret, LLM keys) `.env` se aayenge — code mein kabhi hardcode nahi.
+## Run
+
+```bash
+cd backend
+cp .env.example .env            # LOCAL_API_TOKEN + at least one LLM key daalo
+cargo run --release             # http://127.0.0.1:8787
+```
+
+- Dashboard: <http://127.0.0.1:8787/> (token paste karo) — sessions, step replay + screenshots, blocklist, saved approvals
+- Demo pages: <http://127.0.0.1:8787/demo/form>, <http://127.0.0.1:8787/demo/canvas>
+- Health: `curl http://127.0.0.1:8787/health`
+
+## Done gate
+
+```bash
+cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+```
+
+## LLM router (Part 3 §10)
+- Tiers: **fast** (chhota prompt) → Inferway first · **deep** (bada page / failure ke baad) → NVIDIA NIM first · **vision** (C2) → NIM VL
+- Har provider mein comma-separated key pool; 429/402/5xx par key cooldown (Retry-After / exponential) aur next key/provider
+- `CUSTOM_*` se koi bhi OpenAI-compatible endpoint (OpenRouter, Groq, Ollama)
+- Har step ledger mein `provider`, `model`, `key_label`, tokens save hote hain

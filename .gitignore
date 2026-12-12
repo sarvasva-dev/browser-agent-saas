@@ -25,3 +25,11 @@ android/local.properties
 .idea/
 .vscode/
 *.log
+backend/target/
+backend/data/
+data/
+android/app/build/
+android/.kotlin/
+*.keystore
+*.jks
+extension/*.zip

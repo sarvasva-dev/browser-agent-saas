@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Demo Canvas Game</title>
+<style>body{font-family:system-ui,sans-serif;background:#111827;color:#e5e7eb;margin:0;padding:24px;text-align:center}
+canvas{background:#1f2937;border-radius:12px;max-width:100%;touch-action:manipulation}</style></head><body>
+<h1 style="font-size:20px">Canvas test page</h1>
+<p>The buttons below are drawn on a &lt;canvas&gt; — they are not in the DOM. Vision fallback needed.</p>
+<canvas id="c" width="600" height="320"></canvas>
+<p id="score" aria-live="polite">Score: 0</p>
+<script>
+const c = document.getElementById('c'), x = c.getContext('2d');
+let score = 0, last = '';
+const btns = [
+  {label:'Play', x:60, y:120, w:200, h:70, color:'#16a34a'},
+  {label:'Reset', x:340, y:120, w:200, h:70, color:'#dc2626'},
+];
+function draw(){
+  x.clearRect(0,0,c.width,c.height);
+  x.font='bold 28px system-ui'; x.textAlign='center'; x.textBaseline='middle';
+  for(const b of btns){ x.fillStyle=b.color; x.beginPath(); x.roundRect(b.x,b.y,b.w,b.h,14); x.fill(); x.fillStyle='#fff'; x.fillText(b.label,b.x+b.w/2,b.y+b.h/2); }
+  x.font='18px system-ui'; x.fillStyle='#9ca3af'; x.fillText(last ? 'Last pressed: '+last : 'Press Play to score', c.width/2, 260);
+}
+c.addEventListener('click', e => {
+  const r = c.getBoundingClientRect(), px = (e.clientX-r.left)*c.width/r.width, py = (e.clientY-r.top)*c.height/r.height;
+  for(const b of btns) if(px>=b.x&&px<=b.x+b.w&&py>=b.y&&py<=b.y+b.h){ last=b.label; score = b.label==='Play'? score+1 : 0; }
+  document.getElementById('score').textContent = 'Score: '+score; draw();
+});
+draw();
+</script></body></html>
