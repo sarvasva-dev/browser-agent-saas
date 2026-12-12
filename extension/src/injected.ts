@@ -209,7 +209,7 @@ declare global {
       title: document.title,
       viewport: { width: vw, height: vh, dpr: devicePixelRatio || 1, scrollY: Math.round(scrollY), scrollHeight: document.documentElement.scrollHeight },
       elements: out.slice(0, maxEls),
-      text: text.replace(/\b(?:\d[ -]?){13,19}\b/g, '[REDACTED:number]'),
+      text: text.replace(/\b\d(?:[ -]?\d){12,18}\b/g, '[REDACTED:number]'),
       sensitivePage: sensitive,
     };
   }

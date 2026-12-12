@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent"
+    android:layout_height="wrap_content" android:orientation="vertical" android:padding="20dp">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="⚠ Approval chahiye"
+        android:textSize="20sp" android:textStyle="bold" android:textColor="@color/text" />
+    <TextView android:id="@+id/aCat" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="10dp" android:textColor="@color/text" android:textSize="16sp" android:textStyle="bold" />
+    <TextView android:id="@+id/aHost" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/muted" />
+    <TextView android:id="@+id/aPreview" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginVertical="10dp" android:background="@drawable/bg_input" android:padding="12dp" android:textColor="@color/text" />
+    <com.google.android.material.button.MaterialButton android:id="@+id/aOnce" android:layout_width="match_parent" android:layout_height="56dp" android:text="✓ Haan, karo" />
+    <com.google.android.material.button.MaterialButton android:id="@+id/aTask" style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="match_parent" android:layout_height="48dp" android:text="Is task ke liye allow" />
+    <com.google.android.material.button.MaterialButton android:id="@+id/aSite" style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="match_parent" android:layout_height="48dp" android:text="Is site ke liye allow" />
+    <com.google.android.material.button.MaterialButton android:id="@+id/aDeny" style="@style/Widget.Material3.Button.OutlinedButton"
+        android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginTop="6dp" android:text="✕ Nahi" android:textColor="@color/bad" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+        android:text="Bahar tap karne par action hold rahega — na approve, na deny." android:textColor="@color/muted" android:textSize="12sp" />
+</LinearLayout>

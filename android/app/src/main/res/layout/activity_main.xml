@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/bg"
+    android:fitsSystemWindows="true">
+
+    <!-- Address bar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@color/panel"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="6dp">
+        <ImageButton android:id="@+id/btnBack" android:layout_width="44dp" android:layout_height="44dp"
+            android:src="@android:drawable/ic_media_previous" android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Back" app:tint="@color/muted" xmlns:app="http://schemas.android.com/apk/res-auto" />
+        <ImageButton android:id="@+id/btnForward" android:layout_width="44dp" android:layout_height="44dp"
+            android:src="@android:drawable/ic_media_next" android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Forward" app:tint="@color/muted" xmlns:app="http://schemas.android.com/apk/res-auto" />
+        <EditText android:id="@+id/url" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1"
+            android:background="@drawable/bg_input" android:hint="@string/url_hint" android:inputType="textUri"
+            android:imeOptions="actionGo" android:paddingHorizontal="12dp" android:singleLine="true"
+            android:textColor="@color/text" android:textColorHint="@color/muted" android:textSize="14sp"
+            android:selectAllOnFocus="true" />
+        <ImageButton android:id="@+id/btnReload" android:layout_width="44dp" android:layout_height="44dp"
+            android:src="@android:drawable/ic_popup_sync" android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Reload" app:tint="@color/muted" xmlns:app="http://schemas.android.com/apk/res-auto" />
+    </LinearLayout>
+
+    <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="3dp" android:max="100"
+        android:progressTint="@color/accent" android:visibility="gone" />
+
+    <!-- Goal bar (idle, S6) -->
+    <LinearLayout android:id="@+id/goalBar" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:padding="8dp">
+        <EditText android:id="@+id/goal" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:minHeight="48dp" android:background="@drawable/bg_chip" android:hint="@string/goal_hint"
+            android:inputType="textMultiLine|textCapSentences" android:maxLines="4" android:padding="12dp"
+            android:textColor="@color/text" android:textColorHint="@color/muted" android:textSize="14sp" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnStart"
+            android:layout_width="wrap_content" android:layout_height="52dp" android:layout_marginStart="8dp"
+            android:text="@string/start" android:enabled="false" />
+    </LinearLayout>
+
+    <!-- Running chip (S7) -->
+    <LinearLayout android:id="@+id/runCard" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:layout_margin="8dp" android:background="@drawable/bg_chip"
+        android:padding="12dp" android:visibility="gone">
+        <TextView android:id="@+id/runGoal" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="@color/text" android:textStyle="bold" android:maxLines="2" android:ellipsize="end" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
+            android:gravity="center_vertical" android:layout_marginTop="4dp">
+            <TextView android:id="@+id/runStatus" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:textColor="@color/accent" android:text="●  Page dekh raha hai…" android:maxLines="2" android:ellipsize="end" />
+            <TextView android:id="@+id/runStep" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="@color/muted" android:textSize="12sp" />
+        </LinearLayout>
+        <ProgressBar android:id="@+id/runBar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent"
+            android:layout_height="4dp" android:layout_marginTop="6dp" android:progressTint="@color/accent" android:max="100" />
+
+        <LinearLayout android:id="@+id/askBox" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:layout_marginTop="8dp" android:visibility="gone">
+            <TextView android:id="@+id/askText" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="@color/text" android:textStyle="bold" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <EditText android:id="@+id/askInput" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
+                    android:background="@drawable/bg_input" android:paddingHorizontal="12dp" android:hint="Jawab likho…"
+                    android:singleLine="true" android:imeOptions="actionSend" android:textColor="@color/text" android:textColorHint="@color/muted" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnAsk" android:layout_width="wrap_content"
+                    android:layout_height="52dp" android:layout_marginStart="6dp" android:text="Bhejo" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnApprovalPending"
+            style="@style/Widget.Material3.Button.TonalButton" android:layout_width="match_parent" android:layout_height="52dp"
+            android:layout_marginTop="6dp" android:text="⚠ Approval pending — tap" android:visibility="gone" />
+
+        <LinearLayout android:id="@+id/runButtons" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
+            android:layout_marginTop="6dp">
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnTakeover"
+                style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="52dp"
+                android:layout_weight="1" android:text="👁 Takeover" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnStop"
+                style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="52dp"
+                android:layout_weight="1" android:layout_marginStart="8dp" android:text="■ Stop" android:textColor="@color/bad" />
+        </LinearLayout>
+
+        <!-- Done / failed (S9) -->
+        <LinearLayout android:id="@+id/doneBox" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:visibility="gone">
+            <TextView android:id="@+id/doneSummary" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:textColor="@color/text" android:textIsSelectable="true" />
+            <TextView android:id="@+id/doneStats" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="@color/muted" android:textSize="12sp" android:layout_marginTop="4dp" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="6dp">
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnNew" android:layout_width="0dp" android:layout_height="52dp"
+                    android:layout_weight="1" android:text="➕ Naya task" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnRetry" style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1" android:layout_marginStart="8dp" android:text="🔁 Dobara" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView android:id="@+id/stepsToggle" android:layout_width="match_parent" android:layout_height="40dp"
+            android:gravity="center_vertical" android:text="≡ Steps dikhao" android:textColor="@color/muted" android:textSize="13sp" />
+        <ScrollView android:id="@+id/stepsScroll" android:layout_width="match_parent" android:layout_height="160dp" android:visibility="gone">
+            <TextView android:id="@+id/steps" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="@color/text" android:textSize="13sp" android:lineSpacingExtra="4dp" />
+        </ScrollView>
+    </LinearLayout>
+
+    <WebView android:id="@+id/web" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+
+    <!-- Bottom nav -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp" android:orientation="horizontal"
+        android:background="@color/panel">
+        <Button android:id="@+id/navHome" style="?android:attr/borderlessButtonStyle" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:text="@string/home" android:textAllCaps="false" android:textColor="@color/text" />
+        <Button android:id="@+id/navHistory" style="?android:attr/borderlessButtonStyle" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:text="@string/history" android:textAllCaps="false" android:textColor="@color/text" />
+        <Button android:id="@+id/navSettings" style="?android:attr/borderlessButtonStyle" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:text="@string/settings" android:textAllCaps="false" android:textColor="@color/text" />
+    </LinearLayout>
+</LinearLayout>

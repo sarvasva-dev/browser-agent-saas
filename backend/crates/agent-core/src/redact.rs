@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 
 fn card_re() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
-    R.get_or_init(|| Regex::new(r"\b(?:\d[ -]?){13,19}\b").unwrap())
+    R.get_or_init(|| Regex::new(r"\b\d(?:[ -]?\d){12,18}\b").unwrap())
 }
 
 fn secret_name_re() -> &'static Regex {
@@ -133,5 +133,6 @@ mod tests {
     #[test]
     fn keeps_non_luhn_numbers() {
         assert_eq!(scrub_text("order 1234567890123"), "order 1234567890123");
+        assert_eq!(scrub_text("x 4111111111111111 y"), "x [REDACTED:card] y");
     }
 }
