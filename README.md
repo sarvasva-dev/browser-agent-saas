@@ -1,24 +1,51 @@
 # browser-agent-saas
 
-Muse-style AI browser agent — ek SaaS product jiska brain ek backend par chalta hai,
-aur do clients usey chalate hain:
+AI browser agent (Muse / Claude-in-Chrome jaisa) — goal likho, agent page padh kar click / type / navigate karta hai,
+sensitive actions (payment / submit / send / delete) par aapka approval leta hai. **Personal Mode v1**: sab local, apni API keys.
 
-- **`extension/`** — Chrome/Edge MV3 extension (TypeScript): user's real logged-in browser ko CDP se drive karta hai
-- **`android/`** — Android Native app (Kotlin + WebView): AI-controlled in-app browser
-- **`backend/`** — **Rust** (axum + tokio + sqlx + PostgreSQL): agent loop, approvals, usage metering — spec-first flow (rust-anything), `spec check` hi done decide karega
-- **`docs/BROWSER_AGENT_COMPLETE.md`** — ⭐ ek hi master file mein saari documentation (v1.0, frozen for build):
-  Part 1 Pre-Build Checklist · Part 2 PRD · Part 3 Architecture · Part 4 Research · Part 5 DFD · Part 6 Wireframe Spec · Part 7 REA Teardown (Muse extension v2.1.75) · Appendix A Visual Wireframe · Appendix B Decision Log · Appendix C Changelog
+| Part | Kya hai | Status |
+|---|---|---|
+| [`backend/`](backend/) | Rust: `agent-core` (agent loop, LLM auto-switcher, TOON, redaction, policy) + `browser-agent` daemon (axum WS, SQLite, dashboard, demo pages) | ✅ 44 tests |
+| [`extension/`](extension/) | Chrome/Edge MV3 (TypeScript): sidepanel, DOM snapshot, CDP real input, vision screenshot, approvals | ✅ real-Chromium e2e |
+| [`android/`](android/) | Kotlin standalone app: WebView browser + on-device agent, ML Kit OCR, Keystore keys | ✅ 12 core tests · APK via CI |
+| [`docs/`](docs/BROWSER_AGENT_COMPLETE.md) | Poori design doc (PRD, architecture, DFD, wireframes, REA) | v1.0 |
 
-## Kaise kaam karta hai (short)
+## Quick start (laptop + extension)
 
-User goal deta hai → backend plan banata hai → client page ka DOM snapshot (aur zarurat par screenshot)
-bhejta hai → backend next action deta hai (click/type/navigate, pehle DOM `ref`, fail ho to vision coordinates)
-→ sensitive actions (payment/submit/send) par user approval → repeat until done.
+```bash
+# 1. Daemon
+cd backend
+cp .env.example .env        # LOCAL_API_TOKEN=<openssl rand -hex 24>, NVIDIA_API_KEY / INFERWAY_API_KEY daalo
+cargo run --release         # http://127.0.0.1:8787  (dashboard: /, demo: /demo/form)
 
-Passwords/OTPs/card numbers kabhi server/LLM ko nahi jate. Har query `tenantId`-scoped hai.
+# 2. Extension
+cd ../extension
+npm ci && npm run build     # dist/ banega
+# chrome://extensions → Developer mode → Load unpacked → extension/dist
+# Toolbar icon (ya Ctrl+Shift+Y) → sidepanel → token paste → Save & Connect
+```
+Pehla test: `http://127.0.0.1:8787/demo/form` kholo, sidepanel mein likho
+*"Is form mein mera naam X, email x@example.com, country India bhar ke register kar do"* → Start.
 
-## Status
+## Phone (standalone)
+`android/` ka APK install karo (GitHub Actions artifact `browser-agent-debug-apk`, ya `./gradlew assembleDebug`) →
+Settings mein API key → goal likho → Start. Laptop ki zarurat nahi.
 
-Documentation complete (v1.0 frozen) — `docs/BROWSER_AGENT_COMPLETE.md` padho pehle Part 1 (Pre-Build Checklist).
-**Backend stack: Rust** (axum + sqlx + tokio).
-Build Phase 0 (backend skeleton) shuru hoga jab Part 1 Final Gate green hoga — pehle open decisions confirm karke (PRD Section 14: LLM provider, pehla target flow, product name), phir spec-first flow: `rust-anything new backend/` → SPEC + cases → owner approve → code.
+## Kaise kaam karta hai
+
+```
+Goal → observe (DOM snapshot, secrets redacted in-page) → LLM plans next action (TOON in, JSON out)
+     → approval gate (PAYMENT/SUBMIT/SEND/DELETE; HOLD, kabhi auto-approve nahi)
+     → act (CDP real mouse/keyboard · Android real touch) → verify → repeat
+     → element nahi mila? vision: C1 local OCR (Akshar / ML Kit) → C2 cloud VLM → takeover
+```
+- **LLM auto-switcher**: fast tier → Inferway, deep tier → NVIDIA NIM, vision → NIM VL; har provider mein key pool, 429 par auto failover. Koi bhi OpenAI-compatible endpoint (`CUSTOM_*`: OpenRouter, Groq, Ollama).
+- **Safety**: password/OTP/card values LLM tak kabhi nahi jaate; login/payment pages ke screenshots cloud VLM ko nahi; banking domain blocklist; max steps + token budget + loop guard; Esc / Takeover / Stop kabhi bhi.
+- **History**: har step (model, key, tokens, approval, screenshot) local SQLite mein — dashboard / app History mein replay.
+
+## Tests
+```bash
+cd backend && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cd extension && npm run typecheck && npm run build   # + e2e/README.md (real Chromium)
+cd android && ./gradlew testDebugUnitTest assembleDebug
+```

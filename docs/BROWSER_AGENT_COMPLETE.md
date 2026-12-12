@@ -2492,6 +2492,7 @@ Upar wale Part 6 (Wireframe Spec) ka visual version. Neeche diya HTML source ek 
 | 0.3.2 | 10 Dec 2026 | Part 7.8 add — REA proper WASM inspection (WABT user-space), commandreport/decode exports, central blackhole confirm |
 | 0.4 | 10 Dec 2026 | Part 7.10 add — system WABT retry (pacman), zstd REA complete, main-WASM exports taxonomy, native host final status |
 | **1.0** | **10 Dec 2026** | **Frozen for Build** — numbering fix (7.1–7.9), git init + first commit, `.gitignore`, machine-verifiable gate YAML, REA lessons Part 3 mein integrate, Appendix B/C add, frontend YAML frontmatter |
+| 2.0 | 12 Dec 2026 | **Build v0.1:** backend (Rust `agent-core` + daemon, 44 tests), extension (MV3, real-Chromium e2e), Android standalone (Kotlin engine mirror, ML Kit C1, 12 tests), CI workflow. Deviations: SQLite queries runtime-checked (not sqlx macros); screenshots over WS (base64) instead of separate HTTP upload; Android uses Kotlin fallback engine (no JNI) |
 | 1.1 | 10 Dec 2026 | **Decisions locked:** LLM provider NVIDIA NIM (OpenAI-compatible, Continue-style config) · scope fully universal, verify demo sites par · name/pricing/beta defaults (Phase 4 par revisit) · `backend/.env.example` template add · Part 1 Section 1 + gate YAML update |
 
 ---
