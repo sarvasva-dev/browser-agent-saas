@@ -27,7 +27,7 @@ android/local.properties
 *.log
 backend/target/
 backend/data/
-data/
+/data/
 android/app/build/
 android/.kotlin/
 *.keystore
