@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Browser Agent</title>
+<link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+<header>
+  <img src="icons/icon32.png" alt="" width="22" height="22">
+  <h1>Browser Agent</h1>
+  <span id="conn" class="conn" title="">●</span>
+  <button id="btnSettings" class="icon" title="Settings" aria-label="Settings">⚙</button>
+</header>
+
+<div id="banner" class="banner hidden"></div>
+
+<!-- S1: Onboarding / Settings -->
+<section id="vSettings" class="hidden">
+  <h2>Apna agent connect karein</h2>
+  <ol class="muted small">
+    <li>Laptop par daemon chalao: <code>cd backend && cargo run --release</code></li>
+    <li><code>backend/.env</code> ka <code>LOCAL_API_TOKEN</code> neeche paste karo</li>
+  </ol>
+  <label>Daemon URL<input id="sUrl" placeholder="http://127.0.0.1:8787"></label>
+  <label>Token<input id="sToken" type="password" placeholder="LOCAL_API_TOKEN"></label>
+  <label>Max steps per task<input id="sMax" type="number" min="1" max="100"></label>
+  <label class="chk"><input id="sCdp" type="checkbox"> Real mouse/keyboard events (CDP) — sites JS-click block nahi kar paati</label>
+  <label class="chk"><input id="sOverlay" type="checkbox"> Page par "agent working" glow + Takeover button</label>
+  <label class="chk"><input id="sNotif" type="checkbox"> Approval / task complete notifications</label>
+  <button id="btnSave" class="primary">Save &amp; Connect →</button>
+  <p id="sMsg" class="muted small"></p>
+  <p class="muted small">🔒 Passwords, OTP aur card numbers page se bahar kabhi nahi jaate. Payment/submit/send/delete se pehle aapka approval lagega.</p>
+  <button id="btnDash" class="ghost">Dashboard kholo (history, blocklist)</button>
+</section>
+
+<!-- S2: Idle / New goal -->
+<section id="vIdle" class="hidden">
+  <label for="goal" class="big">Kya karwana hai?</label>
+  <textarea id="goal" rows="4" placeholder="Example: Is form mein mera naam Sarvasva, email s@example.com bhar ke register kar do"></textarea>
+  <div class="row">
+    <span id="site" class="chip">—</span>
+    <button id="btnStart" class="primary" disabled>Start Task →</button>
+  </div>
+  <div class="suggest" id="suggest">
+    <button data-g="Is page ka 5 line mein summary do">📝 Page summary</button>
+    <button data-g="Is page par jo form hai usmein kya kya fields hain batao">🔎 Form fields</button>
+    <button data-g="Google par aaj ka mausam Delhi search karke batao">🌦 Mausam</button>
+  </div>
+  <h3>Pichhle tasks</h3>
+  <ul id="history" class="history"></ul>
+</section>
+
+<!-- S3: Running / S5: Done -->
+<section id="vRun" class="hidden">
+  <div class="runhead">
+    <div class="goal" id="rGoal"></div>
+    <div class="status"><span class="pulse"></span><span id="rStatus">…</span></div>
+    <div class="meta"><span id="rSite"></span><span id="rStep"></span></div>
+    <div class="progress"><div id="rBar"></div></div>
+  </div>
+
+  <div id="question" class="card hidden">
+    <b>🤔 Agent ka sawal</b>
+    <p id="qText"></p>
+    <div class="row"><input id="qInput" placeholder="Jawab likho…"><button id="qSend" class="primary">Bhejo</button></div>
+  </div>
+
+  <ol id="steps" class="steps"></ol>
+
+  <div id="done" class="card hidden">
+    <h2 id="dTitle"></h2>
+    <p id="dSummary" class="summary"></p>
+    <p id="dStats" class="muted small"></p>
+    <div class="col">
+      <button id="btnNew" class="primary">➕ Naya task</button>
+      <button id="btnRetry" class="ghost">🔁 Dobara try karo</button>
+      <button id="btnHist" class="ghost">📋 Poori history dekho</button>
+    </div>
+  </div>
+
+  <div id="runBtns" class="col sticky">
+    <button id="btnTakeover" class="ghost">👁 Khud karo (Takeover)</button>
+    <button id="btnStop" class="danger">■ Stop Task</button>
+  </div>
+</section>
+
+<!-- S4: Approval modal -->
+<div id="approval" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="aTitle">
+  <div class="sheet">
+    <h2 id="aTitle">⚠ Approval chahiye</h2>
+    <div class="kv"><span>Action</span><b id="aCat"></b></div>
+    <div class="kv"><span>Site</span><b id="aHost"></b></div>
+    <p id="aPreview" class="preview"></p>
+    <button class="primary" data-d="ONCE">✓ Haan, karo (ek baar)</button>
+    <button class="ghost" data-d="TASK">Is task ke liye allow</button>
+    <button class="ghost" data-d="SITE" id="aSite">Is site ke liye allow</button>
+    <button class="ghost" data-d="ALWAYS" id="aAlways">Hamesha allow</button>
+    <button class="danger" data-d="DENY">✕ Nahi (Deny)</button>
+    <p class="muted small">Jawab na mile to action hold rahega — agent khud aage nahi badhega.</p>
+  </div>
+</div>
+
+<script src="sidepanel.js"></script>
+</body>
+</html>

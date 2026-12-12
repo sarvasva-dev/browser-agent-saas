@@ -31,14 +31,15 @@
 <script>
 document.getElementById('f').addEventListener('submit', e => {
   e.preventDefault();
-  const n = name.value.trim(), m = email.value.trim(), c = country.value;
+  const $ = (id) => document.getElementById(id);
+  const n = $('name').value.trim(), m = $('email').value.trim(), c = $('country').value;
   const err = document.getElementById('err');
   if (!n || !/^\S+@\S+\.\S+$/.test(m) || !c) { err.textContent = 'Please fill name, a valid email and country.'; return; }
-  if (!terms.checked) { err.textContent = 'Please accept the terms.'; return; }
+  if (!$('terms').checked) { err.textContent = 'Please accept the terms.'; return; }
   err.textContent = '';
   const ok = document.getElementById('ok');
   ok.style.display = 'block';
-  ok.textContent = `Registration successful! Welcome ${n} (${m}, ${c}, ${plan.value} plan).`;
+  ok.textContent = `Registration successful! Welcome ${n} (${m}, ${c}, ${$('plan').value} plan).`;
   document.getElementById('f').style.display = 'none';
 });
 </script></body></html>
