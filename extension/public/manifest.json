@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Browser Agent",
+  "short_name": "Agent",
+  "version": "0.1.0",
+  "description": "AI agent jo aapka browser chalata hai — goal likho, agent click/type/navigate karega, sensitive actions par approval lega.",
+  "minimum_chrome_version": "116",
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "action": { "default_title": "Browser Agent", "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" } },
+  "side_panel": { "default_path": "sidepanel.html" },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "permissions": ["tabs", "scripting", "debugger", "storage", "sidePanel", "notifications", "contextMenus"],
+  "host_permissions": ["<all_urls>"],
+  "commands": {
+    "_execute_action": { "suggested_key": { "default": "Ctrl+Shift+Y", "mac": "Command+Shift+Y" } }
+  }
+}
